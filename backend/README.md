@@ -70,6 +70,7 @@ Each `...AuthKey` is base64 of 32 bytes and each wrapped key is a string like `v
 |---|---|---|---|
 | `GET /` | Token | | The user's logins as `[{ _id, blob, createdAt, updatedAt }]`, newest first. |
 | `POST /` | Token | `blob` | Stores a login. The blob is one encrypted string (`v1.<iv>.<ciphertext>`, up to 32768 characters); title, address, username, password and notes are all inside it. |
+| `POST /bulk` | Token | `blobs` | Stores many logins at once (used by Import): 1 to 100 blobs, all valid or none stored. Answers `201 { items }` in the same order. This route alone accepts a body up to 4 MB; every other route keeps the 100 KB default. |
 | `PUT /:id` | Token | `blob` | Replaces a login's blob. |
 | `DELETE /:id` | Token | | Deletes one login. |
 | `DELETE /` | Token, re-auth | `currentAuthKey` | Deletes all of the user's logins. |

@@ -36,6 +36,30 @@ router.get('/', fetchUser, async (req, res) => {
     }
 });
 
+// Importing from another manager: many encrypted logins in one request (up to 100, so a few hundred take a handful of calls)
+const bulkValidation = [
+    body('blobs', 'Something went wrong saving these logins. Reload the page and try again.').isArray({ min: 1, max: 100 }),
+    body('blobs.*', 'Something went wrong saving these logins. Reload the page and try again.').custom(isBlob)
+];
+
+router.post('/bulk', fetchUser, bulkValidation, async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ success: false, errors: errors.array() });
+    }
+
+    try {
+        const collection = await getPasswordsCollection();
+        const now = new Date(), user = new ObjectId(req.user.id);
+        const docs = req.body.blobs.map((blob) => ({ blob, user, createdAt: now, updatedAt: now }));
+        const result = await collection.insertMany(docs); // ordered: a failure stops the batch, nothing is half-validated
+        return res.status(201).json({ items: docs.map((doc, i) => toClient({ ...doc, _id: result.insertedIds[i] })) });
+    } catch (error) {
+        console.error('Error importing passwords:', error.message);
+        return res.status(500).json({ success: false, error: 'Internal Server Error' });
+    }
+});
+
 // CREATE new password item
 router.post('/', fetchUser, blobValidation, async (req, res) => {
     const errors = validationResult(req);
