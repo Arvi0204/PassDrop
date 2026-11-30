@@ -6,13 +6,15 @@ import {
     Star,
     X,
     KeyRound,
-    Droplet
+    Droplet,
+    Upload
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import passwordContext from '../context/passwordContext';
 import VaultItemCard from './Vault/VaultItemCard';
 import VaultDetail from './Vault/VaultDetail';
 import VaultModal from './Vault/VaultModal';
+import ImportModal from './Vault/ImportModal';
 import ConfirmationModal from './ConfirmationModal';
 import ShareDropModal from './ShareDropModal';
 import SharedLinks from './Vault/SharedLinks';
@@ -28,8 +30,9 @@ import { variants, spring, ease, duration } from '../lib/motion';
 
 export default function Manager() {
     const navigate = useNavigate();
-    const { passwordArray, locked, getPasswords, addPass, editPass, deletePass } =
+    const { passwordArray, locked, getPasswords, addPass, importLogins, editPass, deletePass } =
         useContext(passwordContext);
+    const [importOpen, setImportOpen] = useState(false);
 
     const [selectedId, setSelectedId] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
@@ -355,6 +358,17 @@ export default function Manager() {
                                 {searchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
                             </button>
 
+                            {/* Import logins from another manager or a browser */}
+                            <button
+                                type="button"
+                                aria-label="Import logins"
+                                onClick={() => setImportOpen(true)}
+                                className="inline-flex items-center gap-1.5 p-2.5 md:px-4 text-xs font-semibold text-[#3a5566] hover:text-[#0c1820] bg-white/40 hover:bg-white/70 border border-white/60 rounded-xl transition-all shrink-0 cursor-pointer"
+                            >
+                                <Upload className="w-4 h-4" />
+                                <span className="hidden md:inline">Import</span>
+                            </button>
+
                             {/* Desktop New Item button */}
                             <button
                                 type="button"
@@ -532,6 +546,14 @@ export default function Manager() {
                 initialData={itemToEdit}
                 onSave={handleSaveModal}
             />
+
+            {importOpen && (
+                <ImportModal
+                    existing={passwordArray.filter((p) => !p.unreadable)}
+                    importLogins={importLogins}
+                    onClose={() => setImportOpen(false)}
+                />
+            )}
 
             {shareItem && <ShareDropModal key={shareItem._id} item={shareItem} onClose={() => setShareItem(null)} onMade={reloadDrops} />}
 

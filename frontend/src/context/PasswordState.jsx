@@ -9,6 +9,11 @@ import { decryptItem, encryptItem } from "../lib/vaultCrypto";
 const FIELDS = ['title', 'url', 'username', 'password', 'notes', 'isFavorite'];
 const plainOf = (item) => Object.fromEntries(FIELDS.filter((f) => item[f] !== undefined).map((f) => [f, item[f]]));
 const NO_KEY = 'Your vault is locked. Unlock it and try again.';
+// Import limits: a blob over MAX_BLOB is refused by the server (backend/utils/vaultFields.js); a request holds at most 100
+// blobs (the server's cap) and about 500 KB, well inside the host's request limit.
+const MAX_BLOB = 32768;
+const BATCH_ITEMS = 100;
+const BATCH_CHARS = 500000;
 
 // A login from the server: decrypted, or { _id, unreadable } when its blob cannot be opened (so one bad item never hides the rest)
 async function openItem(vaultKey, userId, record) {
@@ -94,8 +99,49 @@ const PasswordState = (props) => {
         }
     };
 
+    // Import: encrypt many logins here and save them in batches. A login whose blob would pass the server's size limit is
+    // skipped and counted; a failed batch stops the import and the earlier batches stay saved (a retry skips them as
+    // duplicates, see lib/import). Nothing about the logins ever goes into a message or a toast.
+    const importLogins = async (logins, onProgress) => {
+        const vaultKey = await getVaultKey();
+        if (!vaultKey) return { success: false, saved: 0, tooLarge: 0, error: NO_KEY };
+        const userId = getUserId();
+
+        const batches = [];
+        let batch = [], chars = 0, tooLarge = 0, total = 0;
+        for (const login of logins) {
+            const item = { title: '', url: '', username: '', password: '', notes: '', isFavorite: false, ...plainOf(login) };
+            const blob = await encryptItem(vaultKey, item, userId);
+            if (blob.length > MAX_BLOB) { tooLarge += 1; continue; }
+            if (batch.length && (batch.length >= BATCH_ITEMS || chars + blob.length > BATCH_CHARS)) { batches.push(batch); batch = []; chars = 0; }
+            batch.push(blob);
+            chars += blob.length;
+            total += 1;
+        }
+        if (batch.length) batches.push(batch);
+
+        let saved = 0;
+        for (const blobs of batches) {
+            try {
+                const response = await authFetch(`${host}/api/passwords/bulk`, { method: 'POST', headers: headers(), body: JSON.stringify({ blobs }) });
+                const json = await response.json();
+                if (!response.ok || !Array.isArray(json.items)) {
+                    return { success: false, saved, tooLarge, error: json.error || json.errors?.[0]?.msg || 'Failed to import logins' };
+                }
+                const opened = await Promise.all(json.items.map((record) => openItem(vaultKey, userId, record)));
+                setPasswordArray((prev) => [...opened, ...prev]);
+                saved += blobs.length;
+                onProgress?.(saved, total);
+            } catch (error) {
+                console.error('Import error:', error.message);
+                return { success: false, saved, tooLarge, error: 'Failed to connect to server' };
+            }
+        }
+        return { success: true, saved, tooLarge };
+    };
+
     // Edit an existing credential
-    const editPass = async (id, urlOrUpdates, username, password, title, notes, isFavorite) => {
+    const editPass =async (id, urlOrUpdates, username, password, title, notes, isFavorite) => {
         let payload = {};
         if (typeof urlOrUpdates === 'object') {
             payload = urlOrUpdates;
@@ -195,6 +241,7 @@ const PasswordState = (props) => {
             locked,
             getPasswords,
             addPass,
+            importLogins,
             editPass,
             deletePass,
             deleteAllPasswords

@@ -43,6 +43,9 @@ beforeEach(async () => {
             if (options.method === 'DELETE') { const id = url.split('/').pop(); revoked.push(id); liveDrops = liveDrops.filter((d) => d.id !== id); return reply({ success: true }); }
             return reply(liveDrops);
         }
+        if (url.endsWith('/api/passwords/bulk')) {
+            return reply({ items: JSON.parse(options.body).blobs.map((blob, i) => ({ _id: `new-${i}`, blob, createdAt: 'c', updatedAt: 'u' })) }, 201);
+        }
         if (options.method === 'PUT') return reply({ _id: url.split('/').pop(), blob: JSON.parse(options.body).blob, createdAt: 'c', updatedAt: 'u' });
         if (options.method === 'DELETE') { // deleting a login: the server ends its links with it
             deleted.push(url.split('/').pop());
@@ -262,5 +265,21 @@ describe('shared links', () => {
         await waitFor(() => expect(deleted).toEqual(['a']));
         expect(revoked).toEqual([]); // the page no longer revokes by itself: a failed request could have left a link behind
         expect(await screen.findByRole('button', { name: 'Dropped (1)' })).toBeTruthy(); // only Mail's link is left
+    });
+
+    it('the Import button opens the import dialog, and an imported login joins the list', async () => {
+        const user = userEvent.setup();
+        await saveVaultKey(vaultKey);
+        show();
+        await screen.findByText('GitHub');
+        await user.click(screen.getByRole('button', { name: 'Import logins' }));
+        const dialog = screen.getByRole('dialog', { name: 'Import logins' });
+        const csv = new File(['Title,Url,Username,Password\nNetflix,https://netflix.com,me,nf-pw\n'], 'export.csv', { type: 'text/csv' });
+        await user.upload(within(dialog).getByLabelText(/export file/i), csv);
+        await user.click(await within(dialog).findByRole('button', { name: 'Import 1 login' }));
+        await within(dialog).findByText('Imported 1 login');
+        await user.click(within(dialog).getByRole('button', { name: 'Done' }));
+        expect(screen.queryByRole('dialog', { name: 'Import logins' })).toBeNull();
+        expect(await screen.findByText('Netflix')).toBeTruthy();
     });
 });

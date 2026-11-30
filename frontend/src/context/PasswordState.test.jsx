@@ -38,6 +38,11 @@ beforeEach(async () => {
         server.saved.push({ method, url, body });
         const reply = (json, status = 200) => ({ ok: status < 400, status, json: async () => json });
         if (method === 'GET') return reply(server.records);
+        if (method === 'POST' && url.endsWith('/bulk')) {
+            server.bulks = (server.bulks || 0) + 1;
+            if (server.failBulk === server.bulks) return reply({ success: false, error: 'boom' }, 500);
+            return reply({ items: body.blobs.map((blob, i) => ({ _id: `b${server.bulks}-${i}`, blob, createdAt: 'c', updatedAt: 'u' })) }, 201);
+        }
         if (method === 'POST') return reply({ _id: 'new-1', blob: body.blob, createdAt: 'c', updatedAt: 'u' }, 201);
         if (method === 'PUT') return reply({ _id: url.split('/').pop(), blob: body.blob, createdAt: 'c', updatedAt: 'u2' });
         return reply({ success: true });
@@ -144,5 +149,74 @@ describe('PasswordState', () => {
         expect(screen.queryByText('GitHub|pw-1')).toBeNull();
         await act(() => saveVaultKey(vaultKey));
         expect(screen.getByText('OPEN')).toBeTruthy();
+    });
+});
+
+describe('importLogins', () => {
+    const logins = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ ...github, title: `Site ${i}`, url: `https://s${i}.example`, password: `pw-${i}`, ...extra }));
+    const bulkRequests = () => server.saved.filter((s) => s.url.endsWith('/api/passwords/bulk'));
+    const run = async (list, onProgress) => {
+        mount();
+        let result;
+        await act(async () => { result = await ctx.importLogins(list, onProgress); });
+        return result;
+    };
+
+    it('encrypts every login, posts them to /bulk, and the vault shows them', async () => {
+        const result = await run([github, { ...github, title: 'Mail', password: 'pw-2' }]);
+        expect(result).toEqual({ success: true, saved: 2, tooLarge: 0 });
+        const [sent] = bulkRequests();
+        expect(Object.keys(sent.body)).toEqual(['blobs']);
+        expect(await Promise.all(sent.body.blobs.map((b) => decryptItem(vaultKey, b, USER)))).toEqual([github, { ...github, title: 'Mail', password: 'pw-2' }]);
+        expect(ctx.passwordArray).toHaveLength(2);
+        expect(screen.getByText('Mail|pw-2')).toBeTruthy();
+    });
+
+    it('sends no plaintext', async () => {
+        await run(logins(3));
+        expect(JSON.stringify(bulkRequests())).not.toMatch(/Site \d|pw-\d|example/);
+    });
+
+    it('splits 250 logins into batches of at most 100', async () => {
+        const result = await run(logins(250));
+        expect(result.saved).toBe(250);
+        expect(bulkRequests().map((r) => r.body.blobs.length)).toEqual([100, 100, 50]);
+    });
+
+    it('also splits by size, so a request stays small even when the notes are long', async () => {
+        await run(logins(40, { notes: 'n'.repeat(20000) }));
+        const batches = bulkRequests().map((r) => r.body.blobs);
+        expect(batches.length).toBeGreaterThan(2);
+        for (const b of batches) expect(b.reduce((sum, blob) => sum + blob.length, 0)).toBeLessThanOrEqual(500000);
+        expect(batches.flat()).toHaveLength(40);
+    });
+
+    it('skips a login too large to store, counts it, and saves the rest', async () => {
+        const result = await run([github, { ...github, title: 'Huge', notes: 'n'.repeat(30000) }, { ...github, title: 'Mail' }]);
+        expect(result).toEqual({ success: true, saved: 2, tooLarge: 1 });
+        expect(screen.queryByText(/Huge/)).toBeNull();
+    });
+
+    it('a failing second batch keeps the first and reports what was saved', async () => {
+        server.failBulk = 2;
+        const result = await run(logins(150));
+        expect(result).toEqual({ success: false, saved: 100, tooLarge: 0, error: 'boom' });
+        expect(ctx.passwordArray).toHaveLength(100);
+    });
+
+    it('with the vault locked it sends nothing and says so', async () => {
+        mount();
+        act(() => lock());
+        let result;
+        await act(async () => { result = await ctx.importLogins([github]); });
+        expect(result).toMatchObject({ success: false, saved: 0 });
+        expect(result.error).toMatch(/locked/);
+        expect(bulkRequests()).toHaveLength(0);
+    });
+
+    it('reports progress after each batch', async () => {
+        const seen = [];
+        await run(logins(250), (done, total) => seen.push([done, total]));
+        expect(seen).toEqual([[100, 250], [200, 250], [250, 250]]);
     });
 });

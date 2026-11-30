@@ -1,0 +1,8 @@
+{"encrypted":false,"folders":[],"items":[
+{"type":1,"favorite":true,"name":"GitHub","notes":null,"login":{"uris":[{"match":null,"uri":"https://github.com/login"}],"username":"octo","password":"p,a\"ss","totp":null}},
+{"type":1,"favorite":false,"name":"Mail","notes":"line one\nline two","login":{"uris":[{"uri":"https://mail.example.com"}],"username":"me@example.com","password":" spaced pw "}},
+{"type":1,"name":"NoUrl","login":{"username":"bob","password":"pw3"}},
+{"type":1,"name":"NoUser","login":{"uris":[{"uri":"https://nouser.example"}],"password":"pw4"}},
+{"type":2,"name":"My note","notes":"secret text","secureNote":{"type":0}},
+{"type":3,"name":"Visa","card":{"number":"4111111111111111"}}
+]}
