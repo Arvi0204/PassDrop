@@ -6,13 +6,16 @@ import {
     Star,
     X,
     KeyRound,
-    Droplet
+    Droplet,
+    List,
+    Upload
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import passwordContext from '../context/passwordContext';
 import VaultItemCard from './Vault/VaultItemCard';
 import VaultDetail from './Vault/VaultDetail';
 import VaultModal from './Vault/VaultModal';
+import ImportModal from './Vault/ImportModal';
 import ConfirmationModal from './ConfirmationModal';
 import ShareDropModal from './ShareDropModal';
 import SharedLinks from './Vault/SharedLinks';
@@ -20,16 +23,25 @@ import useDrops from './Vault/useDrops';
 import FrozenVault from './FrozenVault';
 import FrozenRows from './Vault/FrozenRows';
 import { getToken } from '../lib/session';
+import displayTitle from '../lib/displayTitle';
 import { fingerprintOf } from '../lib/drop';
 import { useTide } from '../context/useTide';
 import { playVaultEntrance } from '../lib/vaultEntrance';
 import { motion, AnimatePresence } from 'framer-motion';
 import { variants, spring, ease, duration } from '../lib/motion';
 
+// By the title each row shows, ignoring case, with numbers counted as numbers (Site 2 before Site 10). A login that could not
+// be decrypted has no title and goes last.
+const byTitle = (a, b) => {
+    if (a.unreadable || b.unreadable) return Boolean(a.unreadable) - Boolean(b.unreadable);
+    return displayTitle(a).localeCompare(displayTitle(b), undefined, { numeric: true, sensitivity: 'base' });
+};
+
 export default function Manager() {
     const navigate = useNavigate();
-    const { passwordArray, locked, getPasswords, addPass, editPass, deletePass } =
+    const { passwordArray, locked, getPasswords, addPass, importLogins, editPass, deletePass } =
         useContext(passwordContext);
+    const [importOpen, setImportOpen] = useState(false);
 
     const [selectedId, setSelectedId] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
@@ -95,6 +107,7 @@ export default function Manager() {
             setLoadFailed(false);
             setFetched(false); // a vault that is locked again fetches and surfaces afresh
             setShareItem(null); // the Drop dialog holds a decrypted login: it goes with the vault's own list
+            setImportOpen(false); // and so does the Import dialog, whose preview holds the decrypted logins of the file
         }
     }, [locked]);
     // nothing behind the frost can be reached from the keyboard
@@ -149,7 +162,7 @@ export default function Manager() {
             const username = (item.username || '').toLowerCase();
 
             return title.includes(query) || url.includes(query) || username.includes(query);
-        });
+        }).sort(byTitle);
     }, [passwordArray, activeFilter, searchQuery, dropsByLogin]);
 
     // Keep active item valid (a login that could not be decrypted has nothing to show, so it is never selected)
@@ -310,41 +323,41 @@ export default function Manager() {
                         <div className="order-1 md:order-2 flex items-center justify-between md:justify-end gap-2 w-full md:w-auto">
                             {/* Filter Pills - single instance in DOM */}
                             <div className="flex items-center gap-1 p-1 bg-white/40 border border-white/60 rounded-xl overflow-x-auto flex-1 md:flex-initial min-w-0">
-                                <button
-                                    type="button"
-                                    onClick={() => setActiveFilter('all')}
-                                    className={`px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
-                                        activeFilter === 'all'
-                                            ? 'bg-gradient-to-r from-[#0284c7] to-[#0077b6] text-white shadow-xs'
-                                            : 'text-[#3a5566] hover:text-[#0c1820]'
-                                    }`}
-                                >
-                                    All ({passwordArray.length})
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setActiveFilter('favorites')}
-                                    className={`px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap ${
-                                        activeFilter === 'favorites'
-                                            ? 'bg-gradient-to-r from-[#0284c7] to-[#0077b6] text-amber-200 shadow-xs'
-                                            : 'text-[#3a5566] hover:text-[#0c1820]'
-                                    }`}
-                                >
-                                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
-                                    <span>Favorites ({favoritesCount})</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setActiveFilter('shared')}
-                                    className={`px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap ${
-                                        activeFilter === 'shared'
-                                            ? 'bg-gradient-to-r from-[#0284c7] to-[#0077b6] text-white shadow-xs'
-                                            : 'text-[#3a5566] hover:text-[#0c1820]'
-                                    }`}
-                                >
-                                    <Droplet className="w-3.5 h-3.5 shrink-0" />
-                                    <span>Dropped ({sharedCount})</span>
-                                </button>
+                                {/* On a phone only the selected pill shows its name; the others are icons (the name stays for screen readers) */}
+                                {[
+                                    ['all', 'All', List, passwordArray.length],
+                                    ['favorites', 'Favorites', Star, favoritesCount],
+                                    ['shared', 'Dropped', Droplet, sharedCount]
+                                ].map(([id, name, Icon, count]) => {
+                                    const active = activeFilter === id;
+                                    return (
+                                        <motion.button
+                                            key={id}
+                                            layout
+                                            transition={spring.snappy}
+                                            type="button"
+                                            aria-label={`${name} (${count})`}
+                                            onClick={() => setActiveFilter(id)}
+                                            className={`relative flex-1 md:flex-none justify-center px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                                                active
+                                                    ? (id === 'favorites' ? 'text-amber-200' : 'text-white')
+                                                    : 'text-[#3a5566] hover:text-[#0c1820] hover:bg-white/60'
+                                            }`}
+                                        >
+                                            {/* shared layoutId, as in the navbar: the highlight slides to whichever pill is selected */}
+                                            {active && (
+                                                <motion.span
+                                                    data-pill-highlight
+                                                    layoutId="filter-active-pill"
+                                                    transition={spring.snappy}
+                                                    className="absolute inset-0 rounded-lg bg-gradient-to-r from-[#0284c7] to-[#0077b6] shadow-xs"
+                                                />
+                                            )}
+                                            <Icon className={`relative w-3.5 h-3.5 shrink-0 ${id === 'favorites' ? 'fill-amber-400 text-amber-400' : ''}`} />
+                                            <motion.span layout="position" data-pill-label className={`relative ${active ? '' : 'hidden md:inline'}`}>{name} ({count})</motion.span>
+                                        </motion.button>
+                                    );
+                                })}
                             </div>
 
                             {/* Mobile search toggle button */}
@@ -364,6 +377,17 @@ export default function Manager() {
                                 }`}
                             >
                                 {searchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
+                            </button>
+
+                            {/* Import logins from another manager or a browser */}
+                            <button
+                                type="button"
+                                aria-label="Import logins"
+                                onClick={() => setImportOpen(true)}
+                                className="inline-flex items-center gap-1.5 p-2.5 md:px-4 text-xs font-semibold text-[#3a5566] hover:text-[#0c1820] bg-white/40 hover:bg-white/70 border border-white/60 rounded-xl transition-all shrink-0 cursor-pointer"
+                            >
+                                <Upload className="w-4 h-4" />
+                                <span className="hidden md:inline">Import</span>
                             </button>
 
                             {/* Desktop New Item button */}
@@ -555,6 +579,15 @@ export default function Manager() {
                 initialData={itemToEdit}
                 onSave={handleSaveModal}
             />
+
+            {importOpen && (
+                <ImportModal
+                    existing={passwordArray.filter((p) => !p.unreadable)}
+                    importLogins={importLogins}
+                    reload={getPasswords}
+                    onClose={() => setImportOpen(false)}
+                />
+            )}
 
             {shareItem && <ShareDropModal key={shareItem._id} item={shareItem} onClose={() => setShareItem(null)} onMade={reloadDrops} />}
 

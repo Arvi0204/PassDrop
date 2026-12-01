@@ -19,6 +19,9 @@ const port = process.env.PORT || 3000;
 // (frontend on :5173, API on :3000).
 if (process.env.NODE_ENV !== 'production') app.use(require('cors')());
 app.disable('x-powered-by');
+// Import sends up to 100 logins of up to 32 KB each (3.2 MB; Vercel's request cap is 4.5 MB). body-parser skips a body that is
+// already parsed, so every other route keeps the default 100 KB limit.
+app.use('/api/passwords/bulk', express.json({ limit: '4mb' }));
 app.use(express.json());
 
 // Available routes

@@ -1,0 +1,7 @@
+type,name,url,email,username,password,note,totp,createTime,modifyTime,vault
+login,GitHub,https://github.com/login,octo@example.com,octo,"p,a""ss",,,1,1,Personal
+login,Mail,https://mail.example.com,me@example.com,, spaced pw ,"line one
+line two",,1,1,Personal
+login,NoUrl,,,bob,pw3,,,1,1,Personal
+login,NoUser,https://nouser.example,,,pw4,,,1,1,Personal
+note,My note,,,,,secret,,1,1,Personal

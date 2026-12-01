@@ -1,0 +1,6 @@
+username,username2,username3,title,password,note,url,category,otpSecret
+octo,,,GitHub,"p,a""ss",,https://github.com/login,Dev,
+me@example.com,,,Mail, spaced pw ,"line one
+line two",https://mail.example.com,Mail,
+bob,,,NoUrl,pw3,,,,
+,,,NoUser,pw4,,https://nouser.example,,

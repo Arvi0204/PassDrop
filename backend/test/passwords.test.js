@@ -6,6 +6,7 @@ beforeEach(reset);
 
 const as = (user) => ({
     create: (body) => request().post('/api/passwords').set('auth-token', user.token).send(body),
+    bulk: (body) => request().post('/api/passwords/bulk').set('auth-token', user.token).send(body),
     list: () => request().get('/api/passwords').set('auth-token', user.token),
     update: (id, body) => request().put(`/api/passwords/${id}`).set('auth-token', user.token).send(body),
     remove: (id) => request().delete(`/api/passwords/${id}`).set('auth-token', user.token),
@@ -13,7 +14,7 @@ const as = (user) => ({
 });
 
 describe('every vault route needs a token', () => {
-    for (const [method, path] of [['get', '/api/passwords'], ['post', '/api/passwords'], ['put', '/api/passwords/abc'], ['delete', '/api/passwords/abc'], ['delete', '/api/passwords']]) {
+    for (const [method, path] of [['get', '/api/passwords'], ['post', '/api/passwords'], ['post', '/api/passwords/bulk'], ['put', '/api/passwords/abc'], ['delete', '/api/passwords/abc'], ['delete', '/api/passwords']]) {
         test(`${method.toUpperCase()} ${path}`, async () => {
             const res = await request()[method](path).send({});
             assert.equal(res.status, 401);
@@ -58,6 +59,62 @@ describe('create', () => {
         const max = `v1.${iv}.${'A'.repeat(32768 - 4 - iv.length)}`;
         assert.equal(max.length, 32768);
         assert.equal((await as(user).create({ blob: max })).status, 201);
+    });
+});
+
+describe('bulk create', () => {
+    const big = (chars) => `v1.${random(12)}.${'A'.repeat(chars)}`;
+
+    test('stores every blob for the owner, in order, with no readable field', async () => {
+        const user = await signedInUser();
+        const sent = [blob(), blob(), blob()];
+        const res = await as(user).bulk({ blobs: sent, password: 'my-secret-1' });
+        assert.equal(res.status, 201);
+        assert.deepEqual(res.body.items.map((i) => i.blob), sent);
+        for (const item of res.body.items) assert.equal(item.user, undefined);
+
+        const stored = await all('passwords');
+        assert.equal(stored.length, 3);
+        for (const doc of stored) {
+            assert.deepEqual(Object.keys(doc).sort(), ['_id', 'blob', 'createdAt', 'updatedAt', 'user']);
+            assert.equal(String(doc.user), String(user.id));
+        }
+        assert.ok(!JSON.stringify(stored).includes('my-secret-1'));
+    });
+
+    test('stores nothing if any one blob is bad', async () => {
+        const user = await signedInUser();
+        assert.equal((await as(user).bulk({ blobs: [blob(), 'plain text', blob()] })).status, 400);
+        assert.equal((await all('passwords')).length, 0);
+    });
+
+    test('rejects an empty array, more than 100, and a non-array', async () => {
+        const user = await signedInUser();
+        const many = Array.from({ length: 101 }, () => blob());
+        for (const body of [{ blobs: [] }, { blobs: many }, { blobs: 'x' }, {}]) {
+            assert.equal((await as(user).bulk(body)).status, 400, JSON.stringify(body).slice(0, 40));
+        }
+        assert.equal((await all('passwords')).length, 0);
+    });
+
+    test('accepts exactly 100', async () => {
+        const user = await signedInUser();
+        const res = await as(user).bulk({ blobs: Array.from({ length: 100 }, () => blob()) });
+        assert.equal(res.status, 201);
+        assert.equal((await all('passwords')).length, 100);
+    });
+
+    test('accepts a body larger than 100 KB on this route', async () => {
+        const user = await signedInUser();
+        const res = await as(user).bulk({ blobs: Array.from({ length: 10 }, () => big(20000)) });
+        assert.equal(res.status, 201);
+    });
+
+    test('does not widen the body limit of the single-create route', async () => {
+        const user = await signedInUser();
+        const res = await as(user).create({ blob: blob(), filler: 'x'.repeat(200 * 1024) });
+        assert.ok(res.status >= 400 && res.status < 500, `status ${res.status}`);
+        assert.equal((await all('passwords')).length, 0);
     });
 });
 

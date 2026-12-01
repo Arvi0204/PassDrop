@@ -1,0 +1,4 @@
+"url","username","password","httpRealm","formActionOrigin","guid","timeCreated","timeLastUsed","timePasswordChanged"
+"https://github.com","octo","p,a""ss","","https://github.com","{g1}","1","1","1"
+"https://mail.example.com","me@example.com"," spaced pw ","","https://mail.example.com","{g2}","1","1","1"
+"https://nouser.example","","pw4","","https://nouser.example","{g3}","1","1","1"

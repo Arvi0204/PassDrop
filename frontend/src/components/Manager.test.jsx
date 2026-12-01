@@ -43,6 +43,9 @@ beforeEach(async () => {
             if (options.method === 'DELETE') { const id = url.split('/').pop(); revoked.push(id); liveDrops = liveDrops.filter((d) => d.id !== id); return reply({ success: true }); }
             return reply(liveDrops);
         }
+        if (url.endsWith('/api/passwords/bulk')) {
+            return reply({ items: JSON.parse(options.body).blobs.map((blob, i) => ({ _id: `new-${i}`, blob, createdAt: 'c', updatedAt: 'u' })) }, 201);
+        }
         if (options.method === 'PUT') return reply({ _id: url.split('/').pop(), blob: JSON.parse(options.body).blob, createdAt: 'c', updatedAt: 'u' });
         if (options.method === 'DELETE') { // deleting a login: the server ends its links with it
             deleted.push(url.split('/').pop());
@@ -181,6 +184,17 @@ describe('shared links', () => {
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
 
+    it('closes the Import dialog when the vault locks, so the preview of decrypted logins does not stay in memory', async () => {
+        const user = userEvent.setup();
+        await saveVaultKey(vaultKey);
+        show();
+        await screen.findByText('GitHub');
+        await user.click(screen.getByRole('button', { name: 'Import logins' }));
+        expect(await screen.findByRole('dialog', { name: 'Import logins' })).toBeTruthy();
+        act(() => lock());
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
     it('says what an empty Dropped or Favorites filter is for, instead of calling the vault empty', async () => {
         const user = userEvent.setup();
         liveDrops = [];
@@ -278,5 +292,67 @@ describe('shared links', () => {
         await waitFor(() => expect(deleted).toEqual(['a']));
         expect(revoked).toEqual([]); // the page no longer revokes by itself: a failed request could have left a link behind
         expect(await screen.findByRole('button', { name: 'Dropped (1)' })).toBeTruthy(); // only Mail's link is left
+    });
+
+    it('the Import button opens the import dialog, and an imported login joins the list', async () => {
+        const user = userEvent.setup();
+        await saveVaultKey(vaultKey);
+        show();
+        await screen.findByText('GitHub');
+        await user.click(screen.getByRole('button', { name: 'Import logins' }));
+        const dialog = screen.getByRole('dialog', { name: 'Import logins' });
+        const csv = new File(['Title,Url,Username,Password\nNetflix,https://netflix.com,me,nf-pw\n'], 'export.csv', { type: 'text/csv' });
+        await user.selectOptions(within(dialog).getByLabelText(/where are your logins/i), 'other');
+        await waitFor(() => expect(within(dialog).getByLabelText(/export file/i).disabled).toBe(false)); // once the vault list is reloaded
+        await user.upload(within(dialog).getByLabelText(/export file/i), csv);
+        await user.click(await within(dialog).findByRole('button', { name: 'Import 1 login' }));
+        await within(dialog).findByText('Imported 1 login');
+        await user.click(within(dialog).getByRole('button', { name: 'Done' }));
+        expect(screen.queryByRole('dialog', { name: 'Import logins' })).toBeNull();
+        expect(await screen.findByText('Netflix')).toBeTruthy();
+    });
+
+    it('lists logins by title, ignoring case and counting numbers as numbers, whatever order they arrived in', async () => {
+        const user = userEvent.setup();
+        await saveVaultKey(vaultKey);
+        show();
+        await screen.findByText('GitHub');
+        await user.click(screen.getByRole('button', { name: 'Import logins' }));
+        const dialog = screen.getByRole('dialog', { name: 'Import logins' });
+        const rows = ['zeta', 'Alpha', 'Site 10', 'beta', 'Site 2'].map((t) => `${t},https://${t.replace(' ', '')}.example,me,pw-${t}`);
+        const csv = new File([['Title,Url,Username,Password', ...rows].join('\n')], 'export.csv', { type: 'text/csv' });
+        await user.selectOptions(within(dialog).getByLabelText(/where are your logins/i), 'other');
+        await waitFor(() => expect(within(dialog).getByLabelText(/export file/i).disabled).toBe(false));
+        await user.upload(within(dialog).getByLabelText(/export file/i), csv);
+        await user.click(await within(dialog).findByRole('button', { name: 'Import 5 logins' }));
+        await within(dialog).findByText('Imported 5 logins');
+        await user.click(within(dialog).getByRole('button', { name: 'Done' }));
+        const names = screen.getAllByRole('button', { name: /^Open (?!search)/ }).map((b) => b.getAttribute('aria-label'));
+        expect(names).toEqual(['Open Alpha', 'Open beta', 'Open GitHub', 'Open Mail', 'Open Site 2', 'Open Site 10', 'Open zeta']);
+    });
+
+    it('on a phone the filter pills show only icons, and only the selected one shows its name; wide screens show every name', async () => {
+        const user = userEvent.setup();
+        await saveVaultKey(vaultKey);
+        show();
+        await screen.findByText('GitHub');
+        const pill = (name) => screen.getByRole('button', { name });
+        const label = (button) => button.querySelector('[data-pill-label]');
+        const collapsed = (button) => /\bhidden\b/.test(label(button).className) && /md:inline/.test(label(button).className);
+        const all = pill(/^All \(/), favorites = pill(/^Favorites \(/), dropped = pill(/^Dropped \(/);
+
+        // one highlight, and it belongs to the selected pill (it slides from pill to pill, as in the navbar)
+        const highlight = () => document.querySelectorAll('[data-pill-highlight]');
+
+        expect([collapsed(all), collapsed(favorites), collapsed(dropped)]).toEqual([false, true, true]);
+        expect(highlight()).toHaveLength(1);
+        expect(highlight()[0].closest('button')).toBe(all);
+        await user.click(favorites);
+        expect([collapsed(all), collapsed(favorites), collapsed(dropped)]).toEqual([true, false, true]);
+        expect(highlight()).toHaveLength(1);
+        expect(highlight()[0].closest('button')).toBe(favorites);
+        // an icon-only pill still has its full name, with the count, for a screen reader
+        expect(all.getAttribute('aria-label')).toMatch(/^All \(\d+\)$/);
+        expect(dropped.getAttribute('aria-label')).toMatch(/^Dropped \(\d+\)$/);
     });
 });

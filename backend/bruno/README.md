@@ -36,6 +36,7 @@ This directory contains a complete [Bruno](https://www.usebruno.com/) collection
 ### Vault Passwords (`/api/passwords`)
 * `GET /api/passwords` - List all vault credentials for authenticated user
 * `POST /api/passwords` - Create a new credential entry
+* `POST /api/passwords/bulk` - Create up to 100 credential entries at once (used by Import)
 * `PUT /api/passwords/:id` - Update credential entry
 * `DELETE /api/passwords/:id` - Delete single credential entry
 * `DELETE /api/passwords` - Purge all credentials
