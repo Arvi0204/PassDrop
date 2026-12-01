@@ -303,4 +303,22 @@ describe('shared links', () => {
         const names = screen.getAllByRole('button', { name: /^Open (?!search)/ }).map((b) => b.getAttribute('aria-label'));
         expect(names).toEqual(['Open Alpha', 'Open beta', 'Open GitHub', 'Open Mail', 'Open Site 2', 'Open Site 10', 'Open zeta']);
     });
+
+    it('on a phone the filter pills show only icons, and only the selected one shows its name; wide screens show every name', async () => {
+        const user = userEvent.setup();
+        await saveVaultKey(vaultKey);
+        show();
+        await screen.findByText('GitHub');
+        const pill = (name) => screen.getByRole('button', { name });
+        const label = (button) => button.querySelector('[data-pill-label]');
+        const collapsed = (button) => /\bhidden\b/.test(label(button).className) && /md:inline/.test(label(button).className);
+        const all = pill(/^All \(/), favorites = pill(/^Favorites \(/), dropped = pill(/^Dropped \(/);
+
+        expect([collapsed(all), collapsed(favorites), collapsed(dropped)]).toEqual([false, true, true]);
+        await user.click(favorites);
+        expect([collapsed(all), collapsed(favorites), collapsed(dropped)]).toEqual([true, false, true]);
+        // an icon-only pill still has its full name, with the count, for a screen reader
+        expect(all.getAttribute('aria-label')).toMatch(/^All \(\d+\)$/);
+        expect(dropped.getAttribute('aria-label')).toMatch(/^Dropped \(\d+\)$/);
+    });
 });

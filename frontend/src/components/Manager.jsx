@@ -7,6 +7,7 @@ import {
     X,
     KeyRound,
     Droplet,
+    List,
     Upload
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -310,41 +311,30 @@ export default function Manager() {
                         <div className="order-1 md:order-2 flex items-center justify-between md:justify-end gap-2 w-full md:w-auto">
                             {/* Filter Pills - single instance in DOM */}
                             <div className="flex items-center gap-1 p-1 bg-white/40 border border-white/60 rounded-xl overflow-x-auto flex-1 md:flex-initial min-w-0">
-                                <button
-                                    type="button"
-                                    onClick={() => setActiveFilter('all')}
-                                    className={`px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
-                                        activeFilter === 'all'
-                                            ? 'bg-gradient-to-r from-[#0284c7] to-[#0077b6] text-white shadow-xs'
-                                            : 'text-[#3a5566] hover:text-[#0c1820]'
-                                    }`}
-                                >
-                                    All ({passwordArray.length})
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setActiveFilter('favorites')}
-                                    className={`px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap ${
-                                        activeFilter === 'favorites'
-                                            ? 'bg-gradient-to-r from-[#0284c7] to-[#0077b6] text-amber-200 shadow-xs'
-                                            : 'text-[#3a5566] hover:text-[#0c1820]'
-                                    }`}
-                                >
-                                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
-                                    <span>Favorites ({favoritesCount})</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setActiveFilter('shared')}
-                                    className={`px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap ${
-                                        activeFilter === 'shared'
-                                            ? 'bg-gradient-to-r from-[#0284c7] to-[#0077b6] text-white shadow-xs'
-                                            : 'text-[#3a5566] hover:text-[#0c1820]'
-                                    }`}
-                                >
-                                    <Droplet className="w-3.5 h-3.5 shrink-0" />
-                                    <span>Dropped ({sharedCount})</span>
-                                </button>
+                                {/* On a phone only the selected pill shows its name; the others are icons (the name stays for screen readers) */}
+                                {[
+                                    ['all', 'All', List, passwordArray.length],
+                                    ['favorites', 'Favorites', Star, favoritesCount],
+                                    ['shared', 'Dropped', Droplet, sharedCount]
+                                ].map(([id, name, Icon, count]) => {
+                                    const active = activeFilter === id;
+                                    return (
+                                        <button
+                                            key={id}
+                                            type="button"
+                                            aria-label={`${name} (${count})`}
+                                            onClick={() => setActiveFilter(id)}
+                                            className={`flex-1 md:flex-none justify-center px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                                                active
+                                                    ? `bg-gradient-to-r from-[#0284c7] to-[#0077b6] shadow-xs ${id === 'favorites' ? 'text-amber-200' : 'text-white'}`
+                                                    : 'text-[#3a5566] hover:text-[#0c1820]'
+                                            }`}
+                                        >
+                                            <Icon className={`w-3.5 h-3.5 shrink-0 ${id === 'favorites' ? 'fill-amber-400 text-amber-400' : ''}`} />
+                                            <span data-pill-label className={active ? '' : 'hidden md:inline'}>{name} ({count})</span>
+                                        </button>
+                                    );
+                                })}
                             </div>
 
                             {/* Mobile search toggle button */}
