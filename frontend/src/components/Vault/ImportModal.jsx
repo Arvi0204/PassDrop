@@ -25,6 +25,7 @@ export default function ImportModal({ existing, importLogins, reload, onClose })
     const [error, setError] = useState('');
     const [providerId, setProviderId] = useState('');
     const [ready, setReady] = useState(false); // the vault list is loaded
+    const [reading, setReading] = useState(false); // a chosen file is being read
     const reloadRef = useRef(reload);
     reloadRef.current = reload;
     useEffect(() => {
@@ -61,6 +62,7 @@ export default function ImportModal({ existing, importLogins, reload, onClose })
         const chosen = input.files?.[0];
         if (!chosen) return;
         setError('');
+        setReading(true); // the picker stays closed until this read ends, so two reads can never race
         try {
             checkSize(chosen.size); // before reading it: a huge file must not be loaded into memory first
             const result = parseExport(await chosen.text(), providerId, chosen.name, chosen.size);
@@ -71,6 +73,7 @@ export default function ImportModal({ existing, importLogins, reload, onClose })
             setError(e instanceof ImportError ? e.message : 'We could not read that file.');
         } finally {
             input.value = ''; // so the same file can be chosen again
+            setReading(false);
         }
     };
 
@@ -163,7 +166,7 @@ export default function ImportModal({ existing, importLogins, reload, onClose })
                             type="file"
                             accept={provider?.fromJson ? '.csv,.json,text/csv,application/json' : '.csv,text/csv'}
                             aria-label="Export file (CSV or JSON)"
-                            disabled={!ready || !provider}
+                            disabled={!ready || !provider || reading}
                             onChange={onFile}
                             className="block w-full text-sm text-[#3a5566] file:mr-3 file:px-4 file:py-2 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:text-white file:bg-[#0284c7] hover:file:bg-[#0369a1] file:cursor-pointer disabled:opacity-50"
                         />

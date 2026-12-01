@@ -236,6 +236,35 @@ describe('importLogins', () => {
         expect(bulkRequests()).toHaveLength(0);
     });
 
+    // a batch's answer, as the stub gives it, after running `before` (the moment something changes while it is being saved)
+    const answerAfter = (before) => async (url, options) => {
+        before();
+        const { blobs } = JSON.parse(options.body);
+        return { ok: true, status: 201, json: async () => ({ items: blobs.map((blob, i) => ({ _id: `late-${i}`, blob, createdAt: 'c', updatedAt: 'u' })) }) };
+    };
+
+    it('does not bring the logins back when the vault is locked while a batch is being saved', async () => {
+        mount();
+        fetch.mockImplementationOnce(answerAfter(() => lock()));
+        let result;
+        await act(async () => { result = await ctx.importLogins(logins(3)); });
+        expect(result.success).toBe(false);
+        expect(result.error).toMatch(/locked|account/);
+        expect(ctx.passwordArray).toEqual([]);
+    });
+
+    it('stops before the next batch, and shows nothing, when the account changes during the import', async () => {
+        mount();
+        fetch.mockImplementationOnce(answerAfter(() => saveSignIn({ token: 'tok-2', userId: 'user-2' })));
+        let result;
+        await act(async () => { result = await ctx.importLogins(logins(150)); });
+        // (counted on fetch itself: the one-off answer above does not go through the stub's request log)
+        expect(fetch.mock.calls.filter(([url]) => url.endsWith('/api/passwords/bulk'))).toHaveLength(1); // the second batch is never sent under the other account
+        expect(result).toMatchObject({ success: false, saved: 100 });
+        expect(result.error).toMatch(/account/);
+        expect(ctx.passwordArray).toEqual([]);
+    });
+
     it('reports progress after each batch', async () => {
         const seen = [];
         await run(logins(250), (done, total) => seen.push([done, total]));

@@ -42,8 +42,11 @@ export function rowsToLogins(rows, map, opts = {}) {
     return { logins, skipped };
 }
 
-/** Two logins are the same when site, username and password match (the site ignoring case and trailing slashes). */
-export const loginKey = (l) => `${l.url.trim().toLowerCase().replace(/\/+$/, '')}\n${l.username}\n${l.password}`;
+/**
+ * Two logins are the same when site, username and password match (the site ignoring case and trailing slashes). The three
+ * are serialised as a JSON array, so a line break inside a username or password cannot blur where one ends and the next begins.
+ */
+export const loginKey = (l) => JSON.stringify([l.url.trim().toLowerCase().replace(/\/+$/, ''), l.username, l.password]);
 
 /** Drops logins already in `existing` or repeated earlier in `logins`. */
 export function dedupe(logins, existing) {

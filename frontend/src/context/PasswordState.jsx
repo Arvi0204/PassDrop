@@ -109,7 +109,12 @@ const PasswordState = (props) => {
     const importLogins = async (logins, onProgress) => {
         const vaultKey = await getVaultKey();
         if (!vaultKey) return { success: false, saved: 0, tooLarge: 0, error: NO_KEY };
-        const userId = getUserId();
+        const userId = getUserId(), token = getToken();
+        // The key, the account and the sign-in must stay the ones the import began with: a lock or a sign-in as someone else
+        // in another tab ends it, so later batches are never sent under another account and nothing decrypted is shown
+        // after the vault locked.
+        const unchanged = () => hasVaultKey() && getUserId() === userId && getToken() === token;
+        const CHANGED = 'the vault was locked or the account changed during the import';
 
         const batches = [];
         let batch = [], chars = 0, tooLarge = 0, total = 0;
@@ -126,12 +131,15 @@ const PasswordState = (props) => {
 
         let saved = 0;
         for (const blobs of batches) {
+            if (!unchanged()) return { success: false, saved, tooLarge, error: CHANGED };
             try {
                 const response = await authFetch(`${host}/api/passwords/bulk`, { method: 'POST', headers: headers(), body: JSON.stringify({ blobs }) });
                 const json = await response.json();
                 if (!response.ok || !Array.isArray(json.items)) {
                     return { success: false, saved, tooLarge, error: json.error || json.errors?.[0]?.msg || 'Failed to import logins' };
                 }
+                // this batch was saved for the account that started the import, but must not be shown if that has changed
+                if (!unchanged()) return { success: false, saved: saved + blobs.length, tooLarge, error: CHANGED };
                 const opened = await Promise.all(json.items.map((record) => openItem(vaultKey, userId, record)));
                 setPasswordArray((prev) => [...opened, ...prev]);
                 saved += blobs.length;

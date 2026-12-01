@@ -70,6 +70,13 @@ describe('dedupe', () => {
         expect(dedupe([login({ password: 'new' })], [login()]).fresh).toHaveLength(1);
     });
 
+    it('does not mistake line breaks inside a username or password for the boundary between them', () => {
+        const a = login({ username: 'me\nx', password: 'y' });
+        const b = login({ username: 'me', password: 'x\ny' });
+        expect(loginKey(a)).not.toBe(loginKey(b));
+        expect(dedupe([a, b], []).fresh).toEqual([a, b]);
+    });
+
     it('loginKey ignores url case and trailing slashes only', () => {
         expect(loginKey(login({ url: 'HTTPS://A.com//' }))).toBe(loginKey(login()));
         expect(loginKey(login({ username: 'ME' }))).not.toBe(loginKey(login()));

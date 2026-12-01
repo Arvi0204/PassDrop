@@ -132,6 +132,17 @@ describe('ImportModal', () => {
         expect(screen.getByLabelText(/export file/i)).toBeTruthy();
     });
 
+    it('keeps the file picker closed while a file is being read, so a second choice cannot race the first', async () => {
+        let finish;
+        const slow = file(chrome);
+        vi.spyOn(slow, 'text').mockReturnValue(new Promise((resolve) => { finish = () => resolve(chrome); }));
+        const { upload, picker } = setup();
+        await upload(slow);
+        await waitFor(() => expect(picker().disabled).toBe(true));
+        await act(async () => finish());
+        expect(await screen.findByText('4 logins to import')).toBeTruthy();
+    });
+
     it('refuses a file over the size limit from its size alone, without reading it', async () => {
         const { upload } = setup();
         const huge = file('x');
