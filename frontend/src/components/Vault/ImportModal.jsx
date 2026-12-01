@@ -3,18 +3,15 @@ import { motion } from 'framer-motion';
 import { Upload, X } from 'lucide-react';
 import useEscapeKey from '../../lib/useEscapeKey';
 import useDialogFocus from '../../lib/useDialogFocus';
-import { applyColumnMap, checkSize, ImportError, parseExport } from '../../lib/import/index.js';
+import { checkSize, ImportError, parseExport } from '../../lib/import/index.js';
 import { dedupe } from '../../lib/import/logins.js';
+import { PROFILES } from '../../lib/import/profiles.js';
 
-// Import logins from another password manager or a browser. Reading, matching and encrypting all happen in this browser;
-// `importLogins` (the vault state) encrypts and saves. Steps: choose a file -> (pick the columns, for a format we do not
-// know) -> preview -> importing -> done. Only counts are ever shown, never a password.
+// Import logins from another password manager or a browser. The user says where they come from, exports there (the steps are
+// shown), and chooses the file. Reading, matching and encrypting all happen in this browser; `importLogins` (the vault state)
+// encrypts and saves. Steps: choose provider and file -> preview -> importing -> done. Only counts are ever shown, never a password.
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
-
-const FIELDS = [
-    ['title', 'Title'], ['url', 'Address (URL)'], ['username', 'Username'], ['password', 'Password'], ['notes', 'Notes']
-];
 
 const button = 'px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-xl transition-all cursor-pointer';
 const secondary = `${button} flex-1 border border-white/80 bg-white/70 hover:bg-white text-[#3a5566] hover:text-[#0c1820] shadow-xs`;
@@ -24,8 +21,9 @@ const primary = `${button} flex-1 text-white shadow-md bg-gradient-to-r from-[#0
 // file is accepted until it has loaded, and it is loaded again after a failed import (the server may have saved logins
 // whose answer never came back).
 export default function ImportModal({ existing, importLogins, reload, onClose }) {
-    const [step, setStep] = useState('choose'); // choose | pick | preview | importing | done
+    const [step, setStep] = useState('choose'); // choose | preview | importing | done
     const [error, setError] = useState('');
+    const [providerId, setProviderId] = useState('');
     const [ready, setReady] = useState(false); // the vault list is loaded
     const reloadRef = useRef(reload);
     reloadRef.current = reload;
@@ -38,8 +36,8 @@ export default function ImportModal({ existing, importLogins, reload, onClose })
         });
         return () => { open = false; };
     }, []);
-    const [table, setTable] = useState(null); // { headers, rows } of a file whose columns we could not match
-    const [columns, setColumns] = useState({});
+
+    const provider = PROFILES.find((p) => p.id === providerId);
     const [plan, setPlan] = useState(null); // { label, fresh, duplicates, skipped }
     const [progress, setProgress] = useState([0, 0]);
     const [outcome, setOutcome] = useState(null); // { saved, tooLarge, error? }
@@ -48,6 +46,7 @@ export default function ImportModal({ existing, importLogins, reload, onClose })
     useEscapeKey(!importing, onClose);
     const dialogRef = useRef(null);
     const titleId = useId();
+    const providerLabelId = useId();
     useDialogFocus(true, dialogRef);
 
     // each step replaces the last one's controls, so keep keyboard focus inside the dialog
@@ -57,12 +56,6 @@ export default function ImportModal({ existing, importLogins, reload, onClose })
         dialogRef.current?.focus();
     }, [step]);
 
-    const prepare = (label, logins, skipped) => {
-        const { fresh, duplicates } = dedupe(logins, existing);
-        setPlan({ label, fresh, duplicates, skipped: skipped.length });
-        setStep('preview');
-    };
-
     const onFile = async (event) => {
         const input = event.target;
         const chosen = input.files?.[0];
@@ -70,23 +63,15 @@ export default function ImportModal({ existing, importLogins, reload, onClose })
         setError('');
         try {
             checkSize(chosen.size); // before reading it: a huge file must not be loaded into memory first
-            const result = parseExport(await chosen.text(), chosen.name, chosen.size);
-            if (result.provider) return prepare(result.provider.label, result.logins, result.skipped);
-            setTable({ headers: result.headers, rows: result.rows });
-            setColumns({});
-            setStep('pick');
+            const result = parseExport(await chosen.text(), providerId, chosen.name, chosen.size);
+            const { fresh, duplicates } = dedupe(result.logins, existing);
+            setPlan({ label: result.provider.label, fresh, duplicates, skipped: result.skipped.length });
+            setStep('preview');
         } catch (e) {
             setError(e instanceof ImportError ? e.message : 'We could not read that file.');
         } finally {
             input.value = ''; // so the same file can be chosen again
         }
-    };
-
-    const canContinue = Boolean(columns.password && (columns.url || columns.title));
-    const continueWithColumns = () => {
-        const map = Object.fromEntries(Object.entries(columns).filter(([, header]) => header).map(([field, header]) => [field, [header]]));
-        const { logins, skipped } = applyColumnMap(table.rows, map);
-        prepare('your column choices', logins, skipped);
     };
 
     const start = async () => {
@@ -144,59 +129,52 @@ export default function ImportModal({ existing, importLogins, reload, onClose })
                 {step === 'choose' && (
                     <div className="space-y-4">
                         <p className="text-sm text-[#3a5566] leading-relaxed">
-                            Bring your logins over from another password manager or your browser. Choose the file you exported
-                            (CSV or JSON). It is read and encrypted in this browser; nothing readable is sent anywhere.
+                            Bring your logins over from another password manager or your browser. It is read and encrypted in this
+                            browser; nothing readable is sent anywhere. Notes, folders, cards and one-time codes are not imported.
                         </p>
-                        <p className="text-xs text-[#3a5566] leading-relaxed">
-                            Works with Chrome, Edge, Brave, Firefox, Safari, Bitwarden, LastPass, Dashlane, Proton Pass and any CSV
-                            with title, address, username and password columns. Notes, folders, cards and one-time codes are not imported.
-                        </p>
+
+                        <div className="space-y-1.5">
+                            <label id={providerLabelId} htmlFor={`${providerLabelId}-select`} className="text-xs font-semibold text-[#0c1820]">
+                                Where are your logins coming from?
+                            </label>
+                            <select
+                                id={`${providerLabelId}-select`}
+                                data-autofocus
+                                value={providerId}
+                                onChange={(e) => { setProviderId(e.target.value); setError(''); }}
+                                className="w-full px-3 py-2 text-sm bg-[#f5fafc]/85 border border-white/90 text-[#0c1820] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#112838]/20"
+                            >
+                                <option value="">Choose…</option>
+                                {PROFILES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                            </select>
+                        </div>
+
+                        {provider && (
+                            <p className="text-xs text-[#3a5566] leading-relaxed">
+                                <span className="font-semibold text-[#0c1820]">How to export: </span>{provider.howTo}
+                            </p>
+                        )}
+
                         <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-relaxed">
                             The file you export holds all your passwords in plain text. Delete it as soon as the import is done.
                         </p>
+
                         <input
                             type="file"
-                            accept=".csv,.json,text/csv,application/json"
+                            accept={provider?.fromJson ? '.csv,.json,text/csv,application/json' : '.csv,text/csv'}
                             aria-label="Export file (CSV or JSON)"
-                            data-autofocus={ready || undefined} // a disabled control cannot take focus
-                            disabled={!ready}
+                            disabled={!ready || !provider}
                             onChange={onFile}
-                            className="block w-full text-sm text-[#3a5566] file:mr-3 file:px-4 file:py-2 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:text-white file:bg-[#0284c7] hover:file:bg-[#0369a1] file:cursor-pointer"
+                            className="block w-full text-sm text-[#3a5566] file:mr-3 file:px-4 file:py-2 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:text-white file:bg-[#0284c7] hover:file:bg-[#0369a1] file:cursor-pointer disabled:opacity-50"
                         />
                         {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
-                    </div>
-                )}
-
-                {step === 'pick' && (
-                    <div className="space-y-4">
-                        <p className="text-sm text-[#3a5566] leading-relaxed">
-                            We did not recognise this file&apos;s columns. Tell us which column holds what. A password and an address or title are needed.
-                        </p>
-                        {FIELDS.map(([field, label]) => (
-                            <div key={field} className="space-y-1">
-                                <label htmlFor={`${titleId}-${field}`} className="text-xs font-semibold text-[#0c1820]">{label}</label>
-                                <select
-                                    id={`${titleId}-${field}`}
-                                    value={columns[field] || ''}
-                                    onChange={(e) => setColumns((c) => ({ ...c, [field]: e.target.value }))}
-                                    className="w-full px-3 py-2 text-sm bg-[#f5fafc]/85 border border-white/90 text-[#0c1820] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#112838]/20"
-                                >
-                                    <option value="">None</option>
-                                    {table.headers.map((h) => <option key={h} value={h}>{h}</option>)}
-                                </select>
-                            </div>
-                        ))}
-                        <div className="flex gap-3 pt-2">
-                            <button type="button" onClick={() => setStep('choose')} className={secondary}>Back</button>
-                            <button type="button" disabled={!canContinue} onClick={continueWithColumns} className={primary}>Continue</button>
-                        </div>
                     </div>
                 )}
 
                 {step === 'preview' && (
                     <div className="space-y-4">
                         <div className="text-sm text-[#3a5566] space-y-1">
-                            <p className="font-semibold text-[#0c1820]">Detected: {plan.label}</p>
+                            <p className="font-semibold text-[#0c1820]">Importing from {plan.label}</p>
                             <p>{plural(plan.fresh.length, 'login')} to import</p>
                             {plan.duplicates > 0 && <p>{plan.duplicates} already in your vault</p>}
                             {plan.skipped > 0 && <p>{plural(plan.skipped, 'row')} skipped (not logins, or no password)</p>}

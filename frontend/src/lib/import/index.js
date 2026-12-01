@@ -1,13 +1,14 @@
-// The import pipeline's front door: the text of an export file -> what was found in it. Nothing here touches the network
-// or the vault; the caller previews the result and saves it.
+// The import pipeline's front door: the text of an export file and the provider the user chose -> the logins in it. Nothing here
+// touches the network or the vault; the caller previews the result and saves it.
 
 import { parseCsv } from './csv.js';
 import { rowsToLogins } from './logins.js';
-import { detectProfile, jsonProfile } from './profiles.js';
+import { fits, PROFILES } from './profiles.js';
 
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
-// code: 'too-large' | 'empty' | 'zip' | 'encrypted' | 'encoding' | 'unreadable'. Messages are safe to show: they never quote the file.
+// code: 'too-large' | 'empty' | 'zip' | 'encrypted' | 'encoding' | 'wrong-provider' | 'unreadable'.
+// Messages are safe to show: they never quote the file.
 export class ImportError extends Error {
     constructor(code, message) {
         super(message);
@@ -25,12 +26,12 @@ export function checkSize(size) {
     if (size > MAX_IMPORT_BYTES) fail('too-large', 'That file is too large to import (the limit is 5 MB).');
 }
 
-const toResult = (profile, headers, rows) => {
-    const base = { provider: profile ? { id: profile.id, label: profile.label } : null, headers, rows };
-    return profile ? { ...base, ...rowsToLogins(rows, profile.map, { keep: profile.keep }) } : { ...base, logins: [], skipped: [] };
-};
+const wrongProvider = (profile) =>
+    fail('wrong-provider', `That does not look like a ${profile.label} export. Check that you chose the right provider and the file with your passwords in it.`);
 
-function fromJson(text) {
+const toResult = (profile, rows) => ({ provider: { id: profile.id, label: profile.label }, rows, ...rowsToLogins(rows, profile.map, { keep: profile.keep }) });
+
+function fromJson(text, profile) {
     let data;
     try {
         data = JSON.parse(text.replace(/^\uFEFF/, ''));
@@ -38,31 +39,30 @@ function fromJson(text) {
         return fail('unreadable', 'That file is not a valid JSON export.');
     }
     if (data && data.encrypted === true) return fail('encrypted', 'That export is encrypted. Export it again without encryption (for Bitwarden, choose ".json" and not ".json (Encrypted)").');
-    const found = jsonProfile(data);
-    if (!found) return fail('unreadable', 'We do not recognise that JSON export. Try exporting a CSV file instead.');
-    return toResult(found.profile, Object.keys(found.rows[0] || {}), found.rows);
+    if (!profile.fromJson) return fail('wrong-provider', `That is a JSON file, but ${profile.label} exports are CSV files. Export a CSV file instead.`);
+    const rows = profile.fromJson(data);
+    return rows ? toResult(profile, rows) : wrongProvider(profile);
 }
 
-function fromCsv(text) {
+function fromCsv(text, profile) {
     const [headers, ...cells] = parseCsv(text);
     if (!headers || cells.length === 0) return fail('unreadable', 'We could not find any logins in that file.');
-    const rows = cells.map((c) => Object.fromEntries(headers.map((h, i) => [h, c[i] ?? ''])));
-    return toResult(detectProfile(headers), headers, rows);
+    if (!fits(profile, headers)) return wrongProvider(profile);
+    return toResult(profile, cells.map((c) => Object.fromEntries(headers.map((h, i) => [h, c[i] ?? '']))));
 }
 
 /**
- * Reads an export. `provider` is null when the columns are not recognised: `headers` and `rows` are then filled in so the
- * user can pick the columns (see applyColumnMap). Throws ImportError for a file it cannot use.
+ * Reads an export as the chosen provider's (an id from PROFILES). Throws ImportError for a file it cannot use, including one
+ * that does not look like that provider's export.
  */
-export function parseExport(text, filename = '', size = text.length) {
+export function parseExport(text, providerId, filename = '', size = text.length) {
+    const profile = PROFILES.find((p) => p.id === providerId);
+    if (!profile) fail('unreadable', 'Choose where your logins are coming from first.');
     checkSize(size);
     if (!text.trim()) fail('empty', 'That file is empty.');
     // text that was not UTF-8 (Excel's default "CSV (Comma delimited)" is Windows-1252) decodes with replacement characters,
     // which would silently change passwords, so refuse it
     if (text.includes(REPLACEMENT)) fail('encoding', 'That file is not saved as UTF-8, so some characters would come out wrong. In Excel choose Save As, then "CSV UTF-8 (Comma delimited)", and try again.');
-    if (text.startsWith('PK\u0003\u0004') || text.includes('\u0000')) fail('zip', 'That looks like a compressed or binary file. Export your logins as CSV instead (for 1Password, choose CSV and not 1PUX).');
-    return /\.json$/i.test(filename) || /^\s*[[{]/.test(text) ? fromJson(text) : fromCsv(text);
+    if (text.startsWith('PK\u0003\u0004') || text.includes('\u0000')) fail('zip', 'That looks like a zip or other binary file. If your export came as a zip, unzip it and choose the CSV file with your passwords in it (for 1Password, choose CSV and not 1PUX).');
+    return /\.json$/i.test(filename) || /^\s*[[{]/.test(text) ? fromJson(text, profile) : fromCsv(text, profile);
 }
-
-/** The manual route: rows plus the columns the user picked -> logins. */
-export const applyColumnMap = (rows, map) => rowsToLogins(rows, map);

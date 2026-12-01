@@ -1,31 +1,30 @@
-// What each password manager's export looks like. A profile is data: the column names it needs (to be recognised) and which
-// column holds what. Adding a provider means adding an entry here and a fixture file for it. The header lists below were
-// written from memory of each provider's export; so far only Dashlane's has been checked against a real export.
-
-/**
- * Profile = {
- *   id, label,
- *   headers: string[]            every one must be among the file's columns (lowercase); more headers = more specific
- *   test?: (headerSet) => bool   used instead of `headers` (the generic profile)
- *   fromJson?: (data) => Row[]|null   JSON exports: turn the parsed file into rows shaped like this provider's CSV
- *   map: ColumnMap, keep?: (row) => bool
- * }
- */
+// What each password manager's export looks like, and how to make one. The user picks the provider in the dialog, and its
+// profile says which column holds what. Adding a provider means adding an entry here and a fixture file for it. The column
+// names come from the providers' help pages and sample files where we found them, and from memory otherwise; so far real
+// exports from Dashlane, Bitwarden, Proton Pass and Brave (the Chrome / Edge / Brave profile) have been tried, and the
+// others have not. Several names are tried for each field, so a small difference in a column name still reads.
+//
+// Profile = {
+//   id, label,
+//   howTo: string                       the export steps shown to the user
+//   map: { title, url, username, password, notes, isFavorite }   column names to try for each field, in order
+//   keep?: (row) => bool                false for a row that is not a login (row keys are lowercase)
+//   fromJson?: (data) => Row[] | null   for a JSON export: rows shaped like this provider's CSV, or null if not its JSON
+// }
 
 const isLogin = (row) => !row.type || row.type === 'login';
-
 const BITWARDEN_TYPES = { 1: 'login', 2: 'note', 3: 'card', 4: 'identity' };
 
 export const PROFILES = [
     {
-        id: 'protonpass', label: 'Proton Pass',
-        headers: ['name', 'url', 'email', 'username', 'password', 'vault'],
-        map: { title: ['name'], url: ['url'], username: ['username', 'email'], password: ['password'], notes: ['note'] },
-        keep: isLogin
+        id: 'onepassword', label: '1Password',
+        howTo: 'Export your logins from the 1Password app as a CSV file (not 1PUX).',
+        map: { title: ['title'], url: ['url', 'website'], username: ['username'], password: ['password'], notes: ['notes'], isFavorite: ['favorite'] },
+        keep: (row) => !['true', '1', 'yes'].includes(String(row.archived ?? '').toLowerCase()) // archived items stay out
     },
     {
         id: 'bitwarden', label: 'Bitwarden',
-        headers: ['name', 'login_uri', 'login_username', 'login_password'],
+        howTo: 'In the Bitwarden web vault choose Tools, then Export vault, pick .csv (or .json, not the encrypted kind) and save the file.',
         map: { title: ['name'], url: ['login_uri'], username: ['login_username'], password: ['login_password'], notes: ['notes'], isFavorite: ['favorite'] },
         keep: isLogin,
         // the JSON export lists items with a type and a nested login: flatten each into a row shaped like the CSV
@@ -43,36 +42,41 @@ export const PROFILES = [
         }
     },
     {
+        id: 'chrome', label: 'Chrome / Edge / Brave',
+        howTo: 'Open your browser\'s password manager settings, choose Export passwords and save the CSV file.',
+        map: { title: ['name'], url: ['url'], username: ['username'], password: ['password'], notes: ['note'] }
+    },
+    {
+        id: 'dashlane', label: 'Dashlane',
+        howTo: 'In the Dashlane web app choose Settings, then Export data, then Export to CSV. You get a zip file: unzip it and choose the file called credentials.csv.',
+        map: { title: ['title'], url: ['url'], username: ['username', 'username2', 'username3'], password: ['password'], notes: ['note'] }
+    },
+    {
+        id: 'firefox', label: 'Firefox',
+        howTo: 'Open about:logins, click the menu (three dots) at the top right, choose Export Logins and save the CSV file.',
+        map: { url: ['url'], username: ['username'], password: ['password'] } // no title: the site name stands in
+    },
+    {
         id: 'lastpass', label: 'LastPass',
-        headers: ['url', 'username', 'password', 'extra', 'name', 'grouping'],
+        howTo: 'In the LastPass browser extension open the Account tab, then Fix a problem yourself, then Export vault items, then Export data for use anywhere.',
         map: { title: ['name'], url: ['url'], username: ['username'], password: ['password'], notes: ['extra'], isFavorite: ['fav'] },
         keep: (row) => row.url !== 'http://sn' // LastPass writes its secure notes with this placeholder address
     },
     {
-        id: 'dashlane', label: 'Dashlane',
-        headers: ['title', 'username', 'password', 'url', 'category'],
-        map: { title: ['title'], url: ['url'], username: ['username', 'username2', 'username3'], password: ['password'], notes: ['note'] }
+        id: 'protonpass', label: 'Proton Pass',
+        howTo: 'In Proton Pass open Settings, then Export, choose CSV and confirm with your password.',
+        map: { title: ['name'], url: ['url'], username: ['username', 'email'], password: ['password'], notes: ['note'] },
+        keep: isLogin
     },
     {
         id: 'safari', label: 'Safari / Passwords app',
-        headers: ['title', 'url', 'username', 'password', 'otpauth'],
+        howTo: 'In the Passwords app on a Mac use the File menu and choose Export All Passwords, then save the CSV file.',
         map: { title: ['title'], url: ['url'], username: ['username'], password: ['password'], notes: ['notes'] }
     },
     {
-        id: 'firefox', label: 'Firefox',
-        headers: ['url', 'username', 'password', 'httprealm', 'formactionorigin'],
-        map: { url: ['url'], username: ['username'], password: ['password'] } // no title: the site name stands in
-    },
-    {
-        id: 'chrome', label: 'Chrome / Edge / Brave',
-        headers: ['name', 'url', 'username', 'password'],
-        map: { title: ['name'], url: ['url'], username: ['username'], password: ['password'], notes: ['note'] }
-    },
-    {
-        // any other export with recognisable column names (1Password's CSV, KeePass, a spreadsheet of your own)
-        id: 'generic', label: 'CSV file',
-        headers: [],
-        test: (set) => set.has('password') && ['url', 'title', 'name', 'username', 'login_uri'].some((h) => set.has(h)),
+        // any other export with recognisable column names (KeePass, a spreadsheet of your own)
+        id: 'other', label: 'Another CSV file',
+        howTo: 'Use a CSV file with a header row and columns named like title, url (or website), username and password.',
         map: {
             title: ['title', 'name'], url: ['url', 'login_uri', 'website', 'web site', 'site'],
             username: ['username', 'login', 'email', 'user', 'login_username'], password: ['password', 'login_password'],
@@ -83,22 +87,9 @@ export const PROFILES = [
 
 const normalise = (h) => String(h).replace(/^\uFEFF/, '').trim().toLowerCase();
 
-/** The best profile for these column names, or null when none fits (then the user picks the columns). */
-export function detectProfile(headers) {
-    const set = new Set(headers.map(normalise));
-    let best = null;
-    for (const p of PROFILES) {
-        const fits = p.test ? p.test(set) : p.headers.every((h) => set.has(h));
-        if (fits && (!best || p.headers.length > best.headers.length)) best = p;
-    }
-    return best;
-}
-
-/** For a parsed JSON file: the profile that understands it and its rows, or null. */
-export function jsonProfile(data) {
-    for (const profile of PROFILES) {
-        const rows = profile.fromJson?.(data);
-        if (rows) return { profile, rows };
-    }
-    return null;
+/** Does a file with these column names look like an export for this profile? It needs a password column and a column to name the login by. */
+export function fits(profile, headers) {
+    const have = new Set(headers.map(normalise));
+    const has = (field) => (profile.map[field] || []).some((name) => have.has(name));
+    return has('password') && (has('url') || has('title') || has('username'));
 }

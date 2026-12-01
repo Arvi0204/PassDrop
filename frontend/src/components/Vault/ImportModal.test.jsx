@@ -1,12 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ImportModal from './ImportModal';
+import { PROFILES } from '../../lib/import/profiles.js';
 import chrome from '../../lib/import/fixtures/chrome.csv?raw';
+import dashlane from '../../lib/import/fixtures/dashlane.csv?raw';
+import bitwardenCsv from '../../lib/import/fixtures/bitwarden.csv?raw';
 import bitwardenJson from '../../lib/import/fixtures/bitwarden.json?raw';
 
 const file = (text, name = 'export.csv', type = 'text/csv') => new File([text], name, { type });
 const github = { title: 'GitHub', url: 'https://github.com/login', username: 'octo', password: 'p,a"ss', notes: '', isFavorite: false };
+const ZIP = `PK${String.fromCharCode(3, 4)}binary`;
 
 function setup({
     existing = [],
@@ -16,13 +20,15 @@ function setup({
 } = {}) {
     const user = userEvent.setup();
     render(<ImportModal existing={existing} importLogins={importLogins} reload={reload} onClose={onClose} />);
+    const provider = () => screen.getByLabelText(/where are your logins/i);
     const picker = () => screen.getByLabelText(/export file/i);
-    // the file picker opens once the vault list has been reloaded
-    const upload = async (f) => {
+    // choose the provider, wait for the file picker to open (the vault list reloads first), then choose the file
+    const upload = async (f, id = 'chrome') => {
+        await user.selectOptions(provider(), id);
         await waitFor(() => expect(picker().disabled).toBe(false));
         await user.upload(picker(), f);
     };
-    return { user, upload, picker, importLogins, reload, onClose };
+    return { user, upload, provider, picker, importLogins, reload, onClose };
 }
 
 describe('ImportModal', () => {
@@ -43,10 +49,30 @@ describe('ImportModal', () => {
         expect(screen.getByText(/delete it/i)).toBeTruthy();
     });
 
+    it('offers every provider, and shows how to export from the one chosen', async () => {
+        const { user, provider } = setup();
+        expect(within(provider()).getAllByRole('option')).toHaveLength(PROFILES.length + 1); // and the "Choose" placeholder
+        expect(screen.queryByText(/credentials\.csv/)).toBeNull();
+        await user.selectOptions(provider(), 'dashlane');
+        expect(screen.getByText(/credentials\.csv/)).toBeTruthy();
+    });
+
+    it('keeps the file picker closed until a provider is chosen and the vault list has loaded', async () => {
+        let release;
+        const reload = vi.fn(() => new Promise((resolve) => { release = () => resolve(true); }));
+        const { user, provider, picker } = setup({ reload });
+        expect(picker().disabled).toBe(true);
+        await user.selectOptions(provider(), 'chrome');
+        expect(picker().disabled).toBe(true); // the vault list has not loaded yet
+        expect(reload).toHaveBeenCalledTimes(1);
+        await act(async () => release());
+        await waitFor(() => expect(picker().disabled).toBe(false));
+    });
+
     it('previews a Chrome file, then imports the logins it found', async () => {
         const { upload, user, importLogins } = setup();
         await upload(file(chrome));
-        expect(await screen.findByText('Detected: Chrome / Edge / Brave')).toBeTruthy();
+        expect(await screen.findByText('Importing from Chrome / Edge / Brave')).toBeTruthy();
         expect(screen.getByText('4 logins to import')).toBeTruthy();
         await user.click(screen.getByRole('button', { name: 'Import 4 logins' }));
         expect(await screen.findByText('Imported 4 logins')).toBeTruthy();
@@ -56,10 +82,17 @@ describe('ImportModal', () => {
         expect(sent[0]).toEqual(github);
     });
 
+    it('reads a Dashlane file', async () => {
+        const { upload } = setup();
+        await upload(file(dashlane, 'credentials.csv'), 'dashlane');
+        expect(await screen.findByText('Importing from Dashlane')).toBeTruthy();
+        expect(screen.getByText('4 logins to import')).toBeTruthy();
+    });
+
     it('reads a Bitwarden JSON file and counts the note and the card as skipped', async () => {
         const { upload } = setup();
-        await upload(file(bitwardenJson, 'bitwarden.json', 'application/json'));
-        expect(await screen.findByText('Detected: Bitwarden')).toBeTruthy();
+        await upload(file(bitwardenJson, 'bitwarden.json', 'application/json'), 'bitwarden');
+        expect(await screen.findByText('Importing from Bitwarden')).toBeTruthy();
         expect(screen.getByText('2 rows skipped (not logins, or no password)')).toBeTruthy();
     });
 
@@ -73,29 +106,52 @@ describe('ImportModal', () => {
         expect(importLogins.mock.calls[0][0].map((l) => l.title)).toEqual(['Mail', 'NoUrl', 'NoUser']);
     });
 
-    it('offers to pick the columns for a file it does not recognise', async () => {
-        const { upload, user } = setup();
-        await upload(file('Site,Login,Secret\nexample.com,me,hunter2\n'));
-        const next = await screen.findByRole('button', { name: 'Continue' });
-        expect(next.disabled).toBe(true);
-        await user.selectOptions(screen.getByLabelText('Password'), 'Secret');
-        expect(next.disabled).toBe(true); // a password alone is not enough: it needs an address or a title
-        await user.selectOptions(screen.getByLabelText('Address (URL)'), 'Site');
-        await user.selectOptions(screen.getByLabelText('Username'), 'Login');
-        expect(next.disabled).toBe(false);
-        await user.click(next);
-        expect(await screen.findByText('1 login to import')).toBeTruthy();
+    it('says the file does not look like the chosen provider, and lets the user choose again', async () => {
+        const { upload, picker } = setup();
+        await upload(file(bitwardenCsv), 'firefox');
+        expect((await screen.findByRole('alert')).textContent).toMatch(/does not look like a Firefox export/);
+        expect(picker()).toBeTruthy();
+    });
+
+    it('has no way to map columns by hand', async () => {
+        const { upload } = setup();
+        await upload(file('Site,Login,Secret\nexample.com,me,hunter2\n'), 'chrome');
+        await screen.findByRole('alert');
+        expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+        expect(screen.queryByLabelText('Password')).toBeNull();
     });
 
     it.each([
-        ['a zip file', 'PK\u0003\u0004binary', 'export.csv', /compressed or binary/],
-        ['an encrypted Bitwarden export', '{"encrypted":true,"data":"x"}', 'bw.json', /encrypted/i],
-        ['an empty file', '  ', 'empty.csv', /empty/]
-    ])('shows a message for %s and lets the user choose another file', async (_, text, name, message) => {
+        ['a zip file', ZIP, 'export.zip', 'dashlane', /unzip/i],
+        ['an encrypted Bitwarden export', '{"encrypted":true,"data":"x"}', 'bw.json', 'bitwarden', /encrypted/i],
+        ['an empty file', '  ', 'empty.csv', 'chrome', /empty/]
+    ])('shows a message for %s and lets the user choose another file', async (_, text, name, id, message) => {
         const { upload } = setup();
-        await upload(file(text, name, name.endsWith('json') ? 'application/json' : 'text/csv'));
+        await upload(file(text, name, name.endsWith('json') ? 'application/json' : 'text/csv'), id);
         expect((await screen.findByRole('alert')).textContent).toMatch(message);
         expect(screen.getByLabelText(/export file/i)).toBeTruthy();
+    });
+
+    it('refuses a file over the size limit from its size alone, without reading it', async () => {
+        const { upload } = setup();
+        const huge = file('x');
+        Object.defineProperty(huge, 'size', { value: 5 * 1024 * 1024 + 1 });
+        const read = vi.spyOn(huge, 'text');
+        await upload(huge);
+        expect((await screen.findByRole('alert')).textContent).toMatch(/too large/);
+        expect(read).not.toHaveBeenCalled();
+    });
+
+    it('refuses a CSV that was not saved as UTF-8 and says how to save it', async () => {
+        const { upload } = setup();
+        await upload(file(`name,url,username,password\nx,https://x.com,u,caf${String.fromCharCode(0xFFFD)}1\n`));
+        expect((await screen.findByRole('alert')).textContent).toMatch(/UTF-8/);
+    });
+
+    it('says so, and takes no file, when the vault list cannot be loaded', async () => {
+        const { picker } = setup({ reload: vi.fn(async () => false) });
+        expect((await screen.findByRole('alert')).textContent).toMatch(/could not load your vault/i);
+        expect(picker().disabled).toBe(true);
     });
 
     it('shows progress and cannot be closed while the import runs', async () => {
@@ -131,38 +187,6 @@ describe('ImportModal', () => {
         expect(alert.textContent).toMatch(/boom/);
         expect(screen.getByText('Imported 1 login')).toBeTruthy();
         expect(screen.getByText(/run the import again/i)).toBeTruthy();
-    });
-
-    it('keeps the file picker closed until the vault list has been reloaded, so duplicates are checked against all of it', async () => {
-        let release;
-        const reload = vi.fn(() => new Promise((resolve) => { release = () => resolve(true); }));
-        const { picker } = setup({ reload });
-        expect(picker().disabled).toBe(true);
-        expect(reload).toHaveBeenCalledTimes(1);
-        await act(async () => release());
-        await waitFor(() => expect(picker().disabled).toBe(false));
-    });
-
-    it('says so, and takes no file, when the vault list cannot be loaded', async () => {
-        const { picker } = setup({ reload: vi.fn(async () => false) });
-        expect((await screen.findByRole('alert')).textContent).toMatch(/could not load your vault/i);
-        expect(picker().disabled).toBe(true);
-    });
-
-    it('refuses a file over the size limit from its size alone, without reading it', async () => {
-        const { upload } = setup();
-        const huge = file('x');
-        Object.defineProperty(huge, 'size', { value: 5 * 1024 * 1024 + 1 });
-        const read = vi.spyOn(huge, 'text');
-        await upload(huge);
-        expect((await screen.findByRole('alert')).textContent).toMatch(/too large/);
-        expect(read).not.toHaveBeenCalled();
-    });
-
-    it('refuses a CSV that was not saved as UTF-8 and says how to save it', async () => {
-        const { upload } = setup();
-        await upload(file(`name,url,username,password\nx,https://x.com,u,caf${String.fromCharCode(0xFFFD)}1\n`));
-        expect((await screen.findByRole('alert')).textContent).toMatch(/UTF-8/);
     });
 
     it('reloads the vault list after a failed import, so a retry does not save the same logins twice', async () => {
