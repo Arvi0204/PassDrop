@@ -180,7 +180,9 @@ export default function ImportModal({ existing, importLogins, reload, onClose })
                         <div className="text-sm text-[#3a5566] space-y-1">
                             <p className="font-semibold text-[#0c1820]">Importing from {plan.label}</p>
                             <p>{plural(plan.fresh.length, 'login')} to import</p>
-                            {plan.duplicates > 0 && <p>{plan.duplicates} already in your vault</p>}
+                            {plan.duplicates > 0 && (
+                                <p>{plan.duplicates} skipped as {plan.duplicates === 1 ? 'a duplicate' : 'duplicates'} (already in your vault, or repeated in the file)</p>
+                            )}
                             {plan.skipped > 0 && <p>{plural(plan.skipped, 'row')} skipped (not logins, or no password)</p>}
                         </div>
                         <div className="flex gap-3">
@@ -212,7 +214,13 @@ export default function ImportModal({ existing, importLogins, reload, onClose })
                                 </p>
                             </>
                         )}
-                        {!outcome.error && <p className="text-xs text-[#3a5566]">You can delete the exported file now.</p>}
+                        {!outcome.error && (
+                            <p className="text-xs text-[#3a5566]">
+                                {outcome.tooLarge > 0
+                                    ? `Keep the exported file: ${plural(outcome.tooLarge, 'login')} in it ${outcome.tooLarge === 1 ? 'was' : 'were'} not imported.`
+                                    : 'You can delete the exported file now.'}
+                            </p>
+                        )}
                         <button type="button" onClick={onClose} className={`${primary} w-full`}>Done</button>
                     </div>
                 )}

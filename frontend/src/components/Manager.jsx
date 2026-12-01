@@ -107,6 +107,7 @@ export default function Manager() {
             setLoadFailed(false);
             setFetched(false); // a vault that is locked again fetches and surfaces afresh
             setShareItem(null); // the Drop dialog holds a decrypted login: it goes with the vault's own list
+            setImportOpen(false); // and so does the Import dialog, whose preview holds the decrypted logins of the file
         }
     }, [locked]);
     // nothing behind the frost can be reached from the keyboard

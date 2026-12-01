@@ -100,10 +100,33 @@ describe('ImportModal', () => {
         const { upload, user, importLogins } = setup({ existing: [github] });
         await upload(file(chrome));
         expect(await screen.findByText('3 logins to import')).toBeTruthy();
-        expect(screen.getByText('1 already in your vault')).toBeTruthy();
+        expect(screen.getByText('1 skipped as a duplicate (already in your vault, or repeated in the file)')).toBeTruthy();
         await user.click(screen.getByRole('button', { name: 'Import 3 logins' }));
         await screen.findByText('Imported 3 logins');
         expect(importLogins.mock.calls[0][0].map((l) => l.title)).toEqual(['Mail', 'NoUrl', 'NoUser']);
+    });
+
+    it('counts a login repeated inside the file as a duplicate too, in words that fit both cases', async () => {
+        const { upload } = setup();
+        await upload(file(`${chrome}GitHub,https://github.com/login,octo,"p,a""ss",\r\n`));
+        expect(await screen.findByText('4 logins to import')).toBeTruthy();
+        expect(screen.getByText('1 skipped as a duplicate (already in your vault, or repeated in the file)')).toBeTruthy();
+    });
+
+    it('says the exported file can be deleted when everything was imported, and to keep it when a login was too large', async () => {
+        const first = setup();
+        await first.upload(file(chrome));
+        await first.user.click(await screen.findByRole('button', { name: 'Import 4 logins' }));
+        expect(await screen.findByText('You can delete the exported file now.')).toBeTruthy();
+    });
+
+    it('tells the user to keep the exported file when a login was too large to import', async () => {
+        const { upload, user } = setup({ importLogins: vi.fn(async () => ({ success: true, saved: 3, tooLarge: 1 })) });
+        await upload(file(chrome));
+        await user.click(await screen.findByRole('button', { name: 'Import 4 logins' }));
+        expect(await screen.findByText('1 login was too large to import')).toBeTruthy();
+        expect(screen.getByText(/keep the exported file/i)).toBeTruthy();
+        expect(screen.queryByText(/delete the exported file/i)).toBeNull();
     });
 
     it('says the file does not look like the chosen provider, and lets the user choose again', async () => {

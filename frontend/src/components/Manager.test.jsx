@@ -184,6 +184,17 @@ describe('shared links', () => {
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
 
+    it('closes the Import dialog when the vault locks, so the preview of decrypted logins does not stay in memory', async () => {
+        const user = userEvent.setup();
+        await saveVaultKey(vaultKey);
+        show();
+        await screen.findByText('GitHub');
+        await user.click(screen.getByRole('button', { name: 'Import logins' }));
+        expect(await screen.findByRole('dialog', { name: 'Import logins' })).toBeTruthy();
+        act(() => lock());
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
     it('says what an empty Dropped or Favorites filter is for, instead of calling the vault empty', async () => {
         const user = userEvent.setup();
         liveDrops = [];
