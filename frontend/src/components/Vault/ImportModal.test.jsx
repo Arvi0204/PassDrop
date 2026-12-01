@@ -136,9 +136,10 @@ describe('ImportModal', () => {
         let finish;
         const slow = file(chrome);
         vi.spyOn(slow, 'text').mockReturnValue(new Promise((resolve) => { finish = () => resolve(chrome); }));
-        const { upload, picker } = setup();
+        const { upload, picker, provider } = setup();
         await upload(slow);
         await waitFor(() => expect(picker().disabled).toBe(true));
+        expect(provider().disabled).toBe(true); // the provider cannot change under a read that is running
         await act(async () => finish());
         expect(await screen.findByText('4 logins to import')).toBeTruthy();
     });

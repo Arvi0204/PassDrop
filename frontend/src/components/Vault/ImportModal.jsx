@@ -143,6 +143,7 @@ export default function ImportModal({ existing, importLogins, reload, onClose })
                             <select
                                 id={`${providerLabelId}-select`}
                                 data-autofocus
+                                disabled={reading}
                                 value={providerId}
                                 onChange={(e) => { setProviderId(e.target.value); setError(''); }}
                                 className="w-full px-3 py-2 text-sm bg-[#f5fafc]/85 border border-white/90 text-[#0c1820] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#112838]/20"

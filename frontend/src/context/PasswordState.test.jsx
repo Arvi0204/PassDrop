@@ -265,6 +265,31 @@ describe('importLogins', () => {
         expect(ctx.passwordArray).toEqual([]);
     });
 
+    it('does not show the logins when the vault is locked while the saved ones are being decrypted', async () => {
+        mount();
+        const real = crypto.subtle.decrypt.bind(crypto.subtle);
+        const spy = vi.spyOn(crypto.subtle, 'decrypt').mockImplementationOnce(async (...args) => { lock(); return real(...args); });
+        let result;
+        await act(async () => { result = await ctx.importLogins(logins(2)); });
+        spy.mockRestore();
+        expect(result).toMatchObject({ success: false, saved: 2 });
+        expect(ctx.passwordArray).toEqual([]);
+    });
+
+    it('ends the import when the account changes while the vault key is still being loaded', async () => {
+        mount();
+        const real = crypto.subtle.importKey.bind(crypto.subtle);
+        const spy = vi.spyOn(crypto.subtle, 'importKey').mockImplementationOnce(async (...args) => {
+            saveSignIn({ token: 'tok-2', userId: 'user-2' });
+            return real(...args);
+        });
+        let result;
+        await act(async () => { result = await ctx.importLogins(logins(2)); });
+        spy.mockRestore();
+        expect(result).toMatchObject({ success: false, saved: 0 });
+        expect(fetch.mock.calls.filter(([url]) => url.endsWith('/api/passwords/bulk'))).toHaveLength(0); // nothing was sent
+    });
+
     it('reports progress after each batch', async () => {
         const seen = [];
         await run(logins(250), (done, total) => seen.push([done, total]));
