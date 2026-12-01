@@ -182,6 +182,8 @@ const Navbar = () => {
                   <button
                     type="button"
                     onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                    aria-label={isMobileMenuOpen ? 'Close menu' : 'Open menu'}
+                    aria-expanded={isMobileMenuOpen}
                     className="md:hidden p-2 text-[#3a5566] hover:text-[#0c1820] hover:bg-white/60 rounded-xl"
                   >
                     {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -247,6 +249,9 @@ const Navbar = () => {
                   >
                     <Icon className={`w-4 h-4 ${isActive(item.path) ? "text-[#112838]" : "text-[#4a6b82]"}`} />
                     <span>{item.label}</span>
+                    {item.path === "/user" && recoveryKeyPending && (
+                      <span className="w-2 h-2 rounded-full bg-[#0284c7]" title="Your recovery key is waiting on the Account page" aria-label="Your recovery key is waiting on the Account page" />
+                    )}
                   </Link>
                 );
               })}

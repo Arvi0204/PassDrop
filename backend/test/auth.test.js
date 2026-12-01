@@ -66,6 +66,11 @@ describe('register', () => {
         assert.equal((await all('users')).length, 1);
     });
 
+    test('rejects a username that is not a string or is too long', async () => {
+        assert.equal((await register(registrationBody({ username: ['Ada', 'Bob'] }))).status, 400);
+        assert.equal((await register(registrationBody({ username: 'a'.repeat(65) }))).status, 400);
+    });
+
     test('ignores spaces around the email and the username, and checks the username length without them', async () => {
         const res = await register(registrationBody({ username: '  Ada  ', email: '  Ada@Example.com  ' }));
         assert.equal(res.status, 201);
@@ -168,6 +173,18 @@ describe('lockout', () => {
 });
 
 describe('the signed-in user', () => {
+    test('a database failure while checking the token is not a 401', async () => {
+        const user = await signedInUser();
+        const db = await require('../db')();
+        const original = db.collection;
+        db.collection = () => { throw new Error('db down'); };
+        try {
+            assert.equal((await request().get('/api/auth/me').set('auth-token', user.token)).status, 500);
+        } finally {
+            db.collection = original;
+        }
+    });
+
     test('GET /me needs a token', async () => {
         assert.equal((await request().get('/api/auth/me')).status, 401);
         assert.equal((await request().get('/api/auth/me').set('auth-token', 'not-a-token')).status, 401);

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Navbar from './Navbar';
 import passwordContext from '../context/passwordContext';
-import { saveSignIn } from '../lib/session';
+import { saveSignIn, setPendingRecoveryKey } from '../lib/session';
 
 // the header's sign-in state comes from the session; the tide is only used by Logout, which these tests never press
 vi.mock('../context/useTide', () => ({ useTide: () => ({ fillIn() {}, fadeOut() {}, drain() {} }) }));
@@ -21,6 +21,16 @@ describe('the header', () => {
         at('/');
         expect(screen.getByRole('link', { name: 'Vault' })).toBeTruthy();
         expect(screen.getByRole('button', { name: /Logout/ })).toBeTruthy();
+    });
+
+    it('names the menu button, and the mobile menu shows the waiting recovery key like the desktop links do', () => {
+        setPendingRecoveryKey('key-1');
+        at('/');
+        const waiting = () => screen.queryAllByLabelText('Your recovery key is waiting on the Account page').length;
+        expect(waiting()).toBe(1); // the desktop Account link
+        fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+        expect(screen.getByRole('button', { name: 'Close menu' }).getAttribute('aria-expanded')).toBe('true');
+        expect(waiting()).toBe(2); // and now the one in the mobile menu
     });
 
     it('on a drop page shows only the logo, to a signed-in visitor: no menu, no way out, and the logo is not a link', () => {
