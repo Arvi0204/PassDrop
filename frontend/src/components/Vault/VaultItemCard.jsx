@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import FaviconImage from './FaviconImage';
 import CopyIcon from './CopyIcon';
 import { spring } from '../../lib/motion';
+import displayTitle from '../../lib/displayTitle';
 
 export default function VaultItemCard({
     item,
@@ -13,7 +14,7 @@ export default function VaultItemCard({
     onCopyUsername,
     onCopyPassword
 }) {
-    const displayTitle = item.title?.trim() || item.url?.replace(/^(https?:\/\/)?(www\.)?/, '').split('/')[0] || 'Untitled Account';
+    const title = displayTitle(item);
     const displaySubtitle = item.username || item.url || 'No username';
 
     // Inline confirmation for the hover copy buttons: the icon turns into a check for a moment
@@ -32,7 +33,7 @@ export default function VaultItemCard({
             data-entrance
             role="button"
             tabIndex={0}
-            aria-label={`Open ${displayTitle}`}
+            aria-label={`Open ${title}`}
             onClick={() => onSelect(item)}
             onKeyDown={(e) => {
                 // only the card itself: Enter or Space on the copy buttons inside must keep copying
@@ -62,7 +63,7 @@ export default function VaultItemCard({
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                         <span className="font-semibold text-[#0c1820] text-sm truncate">
-                            {displayTitle}
+                            {title}
                         </span>
                         {item.isFavorite && (
                             <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0" />

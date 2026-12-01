@@ -22,11 +22,19 @@ import useDrops from './Vault/useDrops';
 import FrozenVault from './FrozenVault';
 import FrozenRows from './Vault/FrozenRows';
 import { getToken } from '../lib/session';
+import displayTitle from '../lib/displayTitle';
 import { fingerprintOf } from '../lib/drop';
 import { useTide } from '../context/useTide';
 import { playVaultEntrance } from '../lib/vaultEntrance';
 import { motion, AnimatePresence } from 'framer-motion';
 import { variants, spring, ease, duration } from '../lib/motion';
+
+// By the title each row shows, ignoring case, with numbers counted as numbers (Site 2 before Site 10). A login that could not
+// be decrypted has no title and goes last.
+const byTitle = (a, b) => {
+    if (a.unreadable || b.unreadable) return Boolean(a.unreadable) - Boolean(b.unreadable);
+    return displayTitle(a).localeCompare(displayTitle(b), undefined, { numeric: true, sensitivity: 'base' });
+};
 
 export default function Manager() {
     const navigate = useNavigate();
@@ -141,7 +149,7 @@ export default function Manager() {
             const username = (item.username || '').toLowerCase();
 
             return title.includes(query) || url.includes(query) || username.includes(query);
-        });
+        }).sort(byTitle);
     }, [passwordArray, activeFilter, searchQuery, dropsByLogin]);
 
     // Keep active item valid (a login that could not be decrypted has nothing to show, so it is never selected)

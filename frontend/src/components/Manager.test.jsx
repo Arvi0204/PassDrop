@@ -284,4 +284,23 @@ describe('shared links', () => {
         expect(screen.queryByRole('dialog', { name: 'Import logins' })).toBeNull();
         expect(await screen.findByText('Netflix')).toBeTruthy();
     });
+
+    it('lists logins by title, ignoring case and counting numbers as numbers, whatever order they arrived in', async () => {
+        const user = userEvent.setup();
+        await saveVaultKey(vaultKey);
+        show();
+        await screen.findByText('GitHub');
+        await user.click(screen.getByRole('button', { name: 'Import logins' }));
+        const dialog = screen.getByRole('dialog', { name: 'Import logins' });
+        const rows = ['zeta', 'Alpha', 'Site 10', 'beta', 'Site 2'].map((t) => `${t},https://${t.replace(' ', '')}.example,me,pw-${t}`);
+        const csv = new File([['Title,Url,Username,Password', ...rows].join('\n')], 'export.csv', { type: 'text/csv' });
+        await user.selectOptions(within(dialog).getByLabelText(/where are your logins/i), 'other');
+        await waitFor(() => expect(within(dialog).getByLabelText(/export file/i).disabled).toBe(false));
+        await user.upload(within(dialog).getByLabelText(/export file/i), csv);
+        await user.click(await within(dialog).findByRole('button', { name: 'Import 5 logins' }));
+        await within(dialog).findByText('Imported 5 logins');
+        await user.click(within(dialog).getByRole('button', { name: 'Done' }));
+        const names = screen.getAllByRole('button', { name: /^Open (?!search)/ }).map((b) => b.getAttribute('aria-label'));
+        expect(names).toEqual(['Open Alpha', 'Open beta', 'Open GitHub', 'Open Mail', 'Open Site 2', 'Open Site 10', 'Open zeta']);
+    });
 });
