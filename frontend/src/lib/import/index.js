@@ -7,7 +7,7 @@ import { detectProfile, jsonProfile } from './profiles.js';
 
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
-// code: 'too-large' | 'empty' | 'zip' | 'encrypted' | 'unreadable'. Messages are safe to show: they never quote the file.
+// code: 'too-large' | 'empty' | 'zip' | 'encrypted' | 'encoding' | 'unreadable'. Messages are safe to show: they never quote the file.
 export class ImportError extends Error {
     constructor(code, message) {
         super(message);
@@ -17,6 +17,13 @@ export class ImportError extends Error {
 }
 
 const fail = (code, message) => { throw new ImportError(code, message); };
+
+const REPLACEMENT = String.fromCharCode(0xFFFD);
+
+/** Refuses a file over the size limit. Call it with the file's size before reading the file into memory. */
+export function checkSize(size) {
+    if (size > MAX_IMPORT_BYTES) fail('too-large', 'That file is too large to import (the limit is 5 MB).');
+}
 
 const toResult = (profile, headers, rows) => {
     const base = { provider: profile ? { id: profile.id, label: profile.label } : null, headers, rows };
@@ -48,8 +55,11 @@ function fromCsv(text) {
  * user can pick the columns (see applyColumnMap). Throws ImportError for a file it cannot use.
  */
 export function parseExport(text, filename = '', size = text.length) {
-    if (size > MAX_IMPORT_BYTES) fail('too-large', 'That file is too large to import (the limit is 5 MB).');
+    checkSize(size);
     if (!text.trim()) fail('empty', 'That file is empty.');
+    // text that was not UTF-8 (Excel's default "CSV (Comma delimited)" is Windows-1252) decodes with replacement characters,
+    // which would silently change passwords, so refuse it
+    if (text.includes(REPLACEMENT)) fail('encoding', 'That file is not saved as UTF-8, so some characters would come out wrong. In Excel choose Save As, then "CSV UTF-8 (Comma delimited)", and try again.');
     if (text.startsWith('PK\u0003\u0004') || text.includes('\u0000')) fail('zip', 'That looks like a compressed or binary file. Export your logins as CSV instead (for 1Password, choose CSV and not 1PUX).');
     return /\.json$/i.test(filename) || /^\s*[[{]/.test(text) ? fromJson(text) : fromCsv(text);
 }

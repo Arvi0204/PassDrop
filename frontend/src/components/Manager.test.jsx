@@ -275,6 +275,7 @@ describe('shared links', () => {
         await user.click(screen.getByRole('button', { name: 'Import logins' }));
         const dialog = screen.getByRole('dialog', { name: 'Import logins' });
         const csv = new File(['Title,Url,Username,Password\nNetflix,https://netflix.com,me,nf-pw\n'], 'export.csv', { type: 'text/csv' });
+        await waitFor(() => expect(within(dialog).getByLabelText(/export file/i).disabled).toBe(false)); // once the vault list is reloaded
         await user.upload(within(dialog).getByLabelText(/export file/i), csv);
         await user.click(await within(dialog).findByRole('button', { name: 'Import 1 login' }));
         await within(dialog).findByText('Imported 1 login');

@@ -39,10 +39,10 @@ const PasswordState = (props) => {
 
     const headers = () => ({ 'Content-Type': 'application/json', 'auth-token': getToken() });
 
-    // Fetch all credentials from backend and decrypt them
+    // Fetch all credentials from backend and decrypt them. Resolves true when the list was loaded, false when it was not.
     const getPasswords = async () => {
         const vaultKey = await getVaultKey();
-        if (!getToken() || !vaultKey) return;
+        if (!getToken() || !vaultKey) return false;
 
         setIsLoading(true);
         try {
@@ -55,9 +55,11 @@ const PasswordState = (props) => {
             const json = await response.json();
             const userId = getUserId();
             setPasswordArray(Array.isArray(json) ? await Promise.all(json.map((record) => openItem(vaultKey, userId, record))) : []);
+            return true;
         } catch (error) {
             console.error("Fetch passwords error:", error.message);
             toast.error(error.message);
+            return false;
         } finally {
             setIsLoading(false);
         }
@@ -141,7 +143,7 @@ const PasswordState = (props) => {
     };
 
     // Edit an existing credential
-    const editPass =async (id, urlOrUpdates, username, password, title, notes, isFavorite) => {
+    const editPass = async (id, urlOrUpdates, username, password, title, notes, isFavorite) => {
         let payload = {};
         if (typeof urlOrUpdates === 'object') {
             payload = urlOrUpdates;

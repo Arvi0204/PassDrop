@@ -35,6 +35,13 @@ describe('rowsToLogins', () => {
         expect(skipped).toEqual([{ row: 2, reason: 'empty' }, { row: 3, reason: 'not-a-login' }]);
     });
 
+    it('keep() sees lowercase column names, so a file headed "Type" is filtered like one headed "type"', () => {
+        const rows = [{ Type: 'note', Name: 'a', Password: 'p' }, { Type: 'login', Name: 'b', Password: 'p' }];
+        const { logins, skipped } = rowsToLogins(rows, MAP, { keep: (r) => r.type === 'login' });
+        expect(logins.map((l) => l.title)).toEqual(['b']);
+        expect(skipped).toEqual([{ row: 1, reason: 'not-a-login' }]);
+    });
+
     it('reads favorite flags', () => {
         const fav = (v) => rowsToLogins([{ username: 'u', password: 'p', fav: v }], MAP).logins[0].isFavorite;
         expect(['1', 'true', 'TRUE', 'yes'].map(fav)).toEqual([true, true, true, true]);

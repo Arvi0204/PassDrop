@@ -551,6 +551,7 @@ export default function Manager() {
                 <ImportModal
                     existing={passwordArray.filter((p) => !p.unreadable)}
                     importLogins={importLogins}
+                    reload={getPasswords}
                     onClose={() => setImportOpen(false)}
                 />
             )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyColumnMap, ImportError, MAX_IMPORT_BYTES, parseExport } from './index.js';
+import { applyColumnMap, checkSize, ImportError, MAX_IMPORT_BYTES, parseExport } from './index.js';
 import chrome from './fixtures/chrome.csv?raw';
 import firefox from './fixtures/firefox.csv?raw';
 import safari from './fixtures/safari.csv?raw';
@@ -59,6 +59,18 @@ describe('files it refuses, with a plain message and no file contents', () => {
         ['unreadable', () => parseExport('name,url,username,password\n', 'a.csv')]
     ])('%s', (expected, fn) => {
         expect(code(fn).code).toBe(expected);
+    });
+
+    it('checkSize refuses a file over the limit, from its size alone, and accepts one at the limit', () => {
+        expect(code(() => checkSize(MAX_IMPORT_BYTES + 1)).code).toBe('too-large');
+        expect(() => checkSize(MAX_IMPORT_BYTES)).not.toThrow();
+    });
+
+    it('refuses text that is not UTF-8 (a CSV saved in the Windows code page) and says how to save it', () => {
+        const broken = `name,url,username,password\nx,https://x.com,u,caf${String.fromCharCode(0xFFFD)}1\n`;
+        const e = code(() => parseExport(broken, 'a.csv'));
+        expect(e.code).toBe('encoding');
+        expect(e.message).toMatch(/UTF-8/);
     });
 
     it('a CSV whose first column merely starts with PK is not mistaken for a zip', () => {

@@ -1,6 +1,6 @@
 // What each password manager's export looks like. A profile is data: the column names it needs (to be recognised) and which
 // column holds what. Adding a provider means adding an entry here and a fixture file for it. The header lists below were
-// written from memory of each provider's export and are checked against real exports (see the import notes).
+// written from memory of each provider's export; so far only Dashlane's has been checked against a real export.
 
 /**
  * Profile = {

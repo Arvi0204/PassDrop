@@ -8,11 +8,21 @@ import bitwardenJson from '../../lib/import/fixtures/bitwarden.json?raw';
 const file = (text, name = 'export.csv', type = 'text/csv') => new File([text], name, { type });
 const github = { title: 'GitHub', url: 'https://github.com/login', username: 'octo', password: 'p,a"ss', notes: '', isFavorite: false };
 
-function setup({ existing = [], importLogins = vi.fn(async (list) => ({ success: true, saved: list.length, tooLarge: 0 })), onClose = vi.fn() } = {}) {
+function setup({
+    existing = [],
+    importLogins = vi.fn(async (list) => ({ success: true, saved: list.length, tooLarge: 0 })),
+    reload = vi.fn(async () => true),
+    onClose = vi.fn()
+} = {}) {
     const user = userEvent.setup();
-    render(<ImportModal existing={existing} importLogins={importLogins} onClose={onClose} />);
-    const upload = (f) => user.upload(screen.getByLabelText(/export file/i), f);
-    return { user, upload, importLogins, onClose };
+    render(<ImportModal existing={existing} importLogins={importLogins} reload={reload} onClose={onClose} />);
+    const picker = () => screen.getByLabelText(/export file/i);
+    // the file picker opens once the vault list has been reloaded
+    const upload = async (f) => {
+        await waitFor(() => expect(picker().disabled).toBe(false));
+        await user.upload(picker(), f);
+    };
+    return { user, upload, picker, importLogins, reload, onClose };
 }
 
 describe('ImportModal', () => {
@@ -121,6 +131,58 @@ describe('ImportModal', () => {
         expect(alert.textContent).toMatch(/boom/);
         expect(screen.getByText('Imported 1 login')).toBeTruthy();
         expect(screen.getByText(/run the import again/i)).toBeTruthy();
+    });
+
+    it('keeps the file picker closed until the vault list has been reloaded, so duplicates are checked against all of it', async () => {
+        let release;
+        const reload = vi.fn(() => new Promise((resolve) => { release = () => resolve(true); }));
+        const { picker } = setup({ reload });
+        expect(picker().disabled).toBe(true);
+        expect(reload).toHaveBeenCalledTimes(1);
+        await act(async () => release());
+        await waitFor(() => expect(picker().disabled).toBe(false));
+    });
+
+    it('says so, and takes no file, when the vault list cannot be loaded', async () => {
+        const { picker } = setup({ reload: vi.fn(async () => false) });
+        expect((await screen.findByRole('alert')).textContent).toMatch(/could not load your vault/i);
+        expect(picker().disabled).toBe(true);
+    });
+
+    it('refuses a file over the size limit from its size alone, without reading it', async () => {
+        const { upload } = setup();
+        const huge = file('x');
+        Object.defineProperty(huge, 'size', { value: 5 * 1024 * 1024 + 1 });
+        const read = vi.spyOn(huge, 'text');
+        await upload(huge);
+        expect((await screen.findByRole('alert')).textContent).toMatch(/too large/);
+        expect(read).not.toHaveBeenCalled();
+    });
+
+    it('refuses a CSV that was not saved as UTF-8 and says how to save it', async () => {
+        const { upload } = setup();
+        await upload(file(`name,url,username,password\nx,https://x.com,u,caf${String.fromCharCode(0xFFFD)}1\n`));
+        expect((await screen.findByRole('alert')).textContent).toMatch(/UTF-8/);
+    });
+
+    it('reloads the vault list after a failed import, so a retry does not save the same logins twice', async () => {
+        const importLogins = vi.fn(async () => ({ success: false, saved: 1, tooLarge: 0, error: 'boom' }));
+        const { upload, user, reload } = setup({ importLogins });
+        await upload(file(chrome));
+        await user.click(await screen.findByRole('button', { name: 'Import 4 logins' }));
+        await screen.findByRole('alert');
+        expect(reload).toHaveBeenCalledTimes(2); // once on opening, once after the failure
+    });
+
+    it('ends the import with a message, and can be closed, when saving throws', async () => {
+        const importLogins = vi.fn(async () => { throw new Error('encryption failed'); });
+        const { upload, user, onClose } = setup({ importLogins });
+        await upload(file(chrome));
+        await user.click(await screen.findByRole('button', { name: 'Import 4 logins' }));
+        expect((await screen.findByRole('alert')).textContent).toMatch(/something went wrong/i);
+        expect(document.body.textContent).not.toMatch(/encryption failed/); // the error text is never shown
+        await user.click(screen.getByRole('button', { name: 'Done' }));
+        expect(onClose).toHaveBeenCalled();
     });
 
     it('never shows a password, in the preview or afterwards', async () => {

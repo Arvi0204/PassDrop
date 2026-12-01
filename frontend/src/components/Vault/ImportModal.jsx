@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Upload, X } from 'lucide-react';
 import useEscapeKey from '../../lib/useEscapeKey';
 import useDialogFocus from '../../lib/useDialogFocus';
-import { applyColumnMap, ImportError, parseExport } from '../../lib/import/index.js';
+import { applyColumnMap, checkSize, ImportError, parseExport } from '../../lib/import/index.js';
 import { dedupe } from '../../lib/import/logins.js';
 
 // Import logins from another password manager or a browser. Reading, matching and encrypting all happen in this browser;
@@ -20,9 +20,24 @@ const button = 'px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-xl transiti
 const secondary = `${button} flex-1 border border-white/80 bg-white/70 hover:bg-white text-[#3a5566] hover:text-[#0c1820] shadow-xs`;
 const primary = `${button} flex-1 text-white shadow-md bg-gradient-to-r from-[#0284c7] to-[#0077b6] hover:from-[#0369a1] hover:to-[#005f92] shadow-[#0284c7]/25 disabled:opacity-50 disabled:cursor-not-allowed`;
 
-export default function ImportModal({ existing, importLogins, onClose }) {
+// `reload` loads the vault list again and resolves true when it worked. The duplicate check compares with that list, so no
+// file is accepted until it has loaded, and it is loaded again after a failed import (the server may have saved logins
+// whose answer never came back).
+export default function ImportModal({ existing, importLogins, reload, onClose }) {
     const [step, setStep] = useState('choose'); // choose | pick | preview | importing | done
     const [error, setError] = useState('');
+    const [ready, setReady] = useState(false); // the vault list is loaded
+    const reloadRef = useRef(reload);
+    reloadRef.current = reload;
+    useEffect(() => {
+        let open = true;
+        reloadRef.current().then((ok) => {
+            if (!open) return;
+            if (ok) setReady(true);
+            else setError('We could not load your vault, so we cannot tell which logins you already have. Close this and try again.');
+        });
+        return () => { open = false; };
+    }, []);
     const [table, setTable] = useState(null); // { headers, rows } of a file whose columns we could not match
     const [columns, setColumns] = useState({});
     const [plan, setPlan] = useState(null); // { label, fresh, duplicates, skipped }
@@ -54,6 +69,7 @@ export default function ImportModal({ existing, importLogins, onClose }) {
         if (!chosen) return;
         setError('');
         try {
+            checkSize(chosen.size); // before reading it: a huge file must not be loaded into memory first
             const result = parseExport(await chosen.text(), chosen.name, chosen.size);
             if (result.provider) return prepare(result.provider.label, result.logins, result.skipped);
             setTable({ headers: result.headers, rows: result.rows });
@@ -76,9 +92,15 @@ export default function ImportModal({ existing, importLogins, onClose }) {
     const start = async () => {
         setStep('importing');
         setProgress([0, plan.fresh.length]);
-        const result = await importLogins(plan.fresh, (done, total) => setProgress([done, total]));
+        let saved = 0, result;
+        try {
+            result = await importLogins(plan.fresh, (done, total) => { saved = done; setProgress([done, total]); });
+        } catch {
+            result = { success: false, saved, tooLarge: 0, error: 'saving stopped unexpectedly' }; // never show the error's own text
+        }
         setOutcome(result);
         setStep('done');
+        if (!result.success) await Promise.resolve(reloadRef.current()).catch(() => {}); // so a retry compares with what was really saved
     };
 
     return (
@@ -136,7 +158,8 @@ export default function ImportModal({ existing, importLogins, onClose }) {
                             type="file"
                             accept=".csv,.json,text/csv,application/json"
                             aria-label="Export file (CSV or JSON)"
-                            data-autofocus
+                            data-autofocus={ready || undefined} // a disabled control cannot take focus
+                            disabled={!ready}
                             onChange={onFile}
                             className="block w-full text-sm text-[#3a5566] file:mr-3 file:px-4 file:py-2 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:text-white file:bg-[#0284c7] hover:file:bg-[#0369a1] file:cursor-pointer"
                         />

@@ -25,8 +25,8 @@ const TRUE = new Set(['1', 'true', 'yes']);
 export function rowsToLogins(rows, map, opts = {}) {
     const logins = [], skipped = [];
     rows.forEach((row, i) => {
-        if (opts.keep && !opts.keep(row)) return skipped.push({ row: i + 1, reason: 'not-a-login' });
         const lower = Object.fromEntries(Object.entries(row).map(([k, v]) => [key(k), v ?? '']));
+        if (opts.keep && !opts.keep(lower)) return skipped.push({ row: i + 1, reason: 'not-a-login' }); // keep() sees lowercase column names
         const url = pick(lower, map.url).trim();
         const password = pick(lower, map.password); // never trimmed: spaces are part of a password
         if (!password) return skipped.push({ row: i + 1, reason: 'empty' });

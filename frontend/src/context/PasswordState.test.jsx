@@ -68,6 +68,21 @@ describe('PasswordState', () => {
         expect(screen.getAllByText('unreadable')).toHaveLength(2);
     });
 
+    it('getPasswords says whether the vault was loaded: true when it was, false when the fetch failed or the vault is locked', async () => {
+        mount();
+        let loaded;
+        await act(async () => { loaded = await ctx.getPasswords(); });
+        expect(loaded).toBe(true);
+
+        fetch.mockImplementationOnce(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+        await act(async () => { loaded = await ctx.getPasswords(); });
+        expect(loaded).toBe(false);
+
+        act(() => lock());
+        await act(async () => { loaded = await ctx.getPasswords(); });
+        expect(loaded).toBe(false);
+    });
+
     it('a blob made for another user is unreadable (the user id is part of what is signed)', async () => {
         server.records = [{ _id: 'a', blob: await encryptItem(vaultKey, github, 'someone-else') }];
         mount();
