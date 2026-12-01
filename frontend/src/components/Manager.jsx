@@ -319,20 +319,31 @@ export default function Manager() {
                                 ].map(([id, name, Icon, count]) => {
                                     const active = activeFilter === id;
                                     return (
-                                        <button
+                                        <motion.button
                                             key={id}
+                                            layout
+                                            transition={spring.snappy}
                                             type="button"
                                             aria-label={`${name} (${count})`}
                                             onClick={() => setActiveFilter(id)}
-                                            className={`flex-1 md:flex-none justify-center px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                                            className={`relative flex-1 md:flex-none justify-center px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                                                 active
-                                                    ? `bg-gradient-to-r from-[#0284c7] to-[#0077b6] shadow-xs ${id === 'favorites' ? 'text-amber-200' : 'text-white'}`
-                                                    : 'text-[#3a5566] hover:text-[#0c1820]'
+                                                    ? (id === 'favorites' ? 'text-amber-200' : 'text-white')
+                                                    : 'text-[#3a5566] hover:text-[#0c1820] hover:bg-white/60'
                                             }`}
                                         >
-                                            <Icon className={`w-3.5 h-3.5 shrink-0 ${id === 'favorites' ? 'fill-amber-400 text-amber-400' : ''}`} />
-                                            <span data-pill-label className={active ? '' : 'hidden md:inline'}>{name} ({count})</span>
-                                        </button>
+                                            {/* shared layoutId, as in the navbar: the highlight slides to whichever pill is selected */}
+                                            {active && (
+                                                <motion.span
+                                                    data-pill-highlight
+                                                    layoutId="filter-active-pill"
+                                                    transition={spring.snappy}
+                                                    className="absolute inset-0 rounded-lg bg-gradient-to-r from-[#0284c7] to-[#0077b6] shadow-xs"
+                                                />
+                                            )}
+                                            <Icon className={`relative w-3.5 h-3.5 shrink-0 ${id === 'favorites' ? 'fill-amber-400 text-amber-400' : ''}`} />
+                                            <motion.span layout="position" data-pill-label className={`relative ${active ? '' : 'hidden md:inline'}`}>{name} ({count})</motion.span>
+                                        </motion.button>
                                     );
                                 })}
                             </div>

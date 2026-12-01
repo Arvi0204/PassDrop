@@ -314,9 +314,16 @@ describe('shared links', () => {
         const collapsed = (button) => /\bhidden\b/.test(label(button).className) && /md:inline/.test(label(button).className);
         const all = pill(/^All \(/), favorites = pill(/^Favorites \(/), dropped = pill(/^Dropped \(/);
 
+        // one highlight, and it belongs to the selected pill (it slides from pill to pill, as in the navbar)
+        const highlight = () => document.querySelectorAll('[data-pill-highlight]');
+
         expect([collapsed(all), collapsed(favorites), collapsed(dropped)]).toEqual([false, true, true]);
+        expect(highlight()).toHaveLength(1);
+        expect(highlight()[0].closest('button')).toBe(all);
         await user.click(favorites);
         expect([collapsed(all), collapsed(favorites), collapsed(dropped)]).toEqual([true, false, true]);
+        expect(highlight()).toHaveLength(1);
+        expect(highlight()[0].closest('button')).toBe(favorites);
         // an icon-only pill still has its full name, with the count, for a screen reader
         expect(all.getAttribute('aria-label')).toMatch(/^All \(\d+\)$/);
         expect(dropped.getAttribute('aria-label')).toMatch(/^Dropped \(\d+\)$/);
