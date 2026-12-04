@@ -49,7 +49,7 @@ One setting, `VITE_BACKEND`: the address of the API.
 | `/user` | Account: change the master password (with a strength meter), make a new recovery key, and the danger zone. Each of these asks for the master password again. |
 | `/drop/:id#key` | What the person who got a drop link sees. No account needed. On arrival it only looks at what is left (views or time; this uses no view): one drop per view left, or one bigger drop with a wave for the time left, counted on the server's clock. Nothing is opened until they press Reveal: the drop that is used falls out of the card and the page ripples, then the login is decrypted in the browser and held in memory only. A timer link clears the login when its time is up. A page left open looks again when it is looked at (at most every 30 seconds), and never on a timer. |
 | `/extension` | The extension download and the steps to install it. |
-| `/home` | The landing page. |
+| `/home` | The landing page: a sea you can tap to make a drop, and three demos that run in the page and send nothing (a login sealed for real with a waterline to drag, a drop that dries up, and the extension's autofill menu, which uses the extension's own address check). |
 
 Behaviour worth knowing:
 
@@ -65,7 +65,7 @@ Behaviour worth knowing:
 - `src/components/`: pages and UI pieces. `Manager` is the vault and `UserDetails` the Account page. `Vault/` holds the login list, detail and edit dialog, and `common/` shared pieces.
 - `src/context/`: the vault state (`PasswordState`) and the tide animation (`TideContext`).
 - `src/lib/`: plain helpers: `vaultCrypto` (all the cryptography, also imported by the extension), `session` (where the token and the vault key live: the token in localStorage, the vault key in sessionStorage), `accountApi` (sign-up, sign-in, unlock, password change and recovery), the password generator and strength scoring (also imported by the extension), the authenticated fetch, and the animation helpers.
-- `src/styles/`: `tide.css` and `water.css`.
+- `src/styles/`: `tide.css`, `water.css`, `frost.css` and `home.css` (the landing page).
 - Tests sit next to the code they check, as `*.test.js` and `*.test.jsx`. `test-setup.js` fills in the few browser features jsdom lacks. Run them with `npm test --workspace=frontend`: they cover the encryption module, sign-up, sign-in, the lock screen, recovery, the Account page, the password mask, the site icons, the generator, the strength score and the session-expiry handling. `npm run test:e2e` at the repository root checks the same flows in a real browser.
 - `public/`: the favicon. `PassDrop.zip`, the extension download, is also built into this folder, from `web_extension/`, on every deploy. It is git-ignored; see [Local build or release build](../README.md#local-build-or-release-build) to make it locally.
 
