@@ -33,14 +33,14 @@ export default function ShareDropModal({ item, onClose, onMade }) {
     const [made, setMade] = useState(null); // { link, mode, viewsLeft, expiresAt }
     const [closeIn, setCloseIn] = useState(null); // seconds until the dialog closes itself: it starts once the link is copied
     const [copyFailed, setCopyFailed] = useState(false);
-    // The drop animation: drops hang above the button until the link exists, then fall onto it, and the grid behind the dialog
-    // ripples out from where they land. The form fades as the first drop lands (`leaving`), the dialog eases to the size of the link
+    // The drop animation: drops hang above the middle of the dialog until the link exists, then fall onto it, and the grid behind the dialog
+    // ripples out from where they land. The form fades as the first drop lets go (`leaving`), the dialog eases to the size of the link
     // view, and its parts arrive as the wave reaches them (`impact` is where it started).
     const [leaving, setLeaving] = useState(false);
     const [impact, setImpact] = useState(null);
     const [gridMounted, setGridMounted] = useState(false);
     const [gridOn, setGridOn] = useState(false);
-    const canvasRef = useRef(null), buttonRef = useRef(null), fxRef = useRef(null), pending = useRef(null), timers = useRef([]);
+    const canvasRef = useRef(null), fxRef = useRef(null), pending = useRef(null), timers = useRef([]);
     const animated = canPlayDrop();
     useEffect(() => () => { fxRef.current?.stop(); timers.current.forEach(clearTimeout); }, []);
     const later = (fn, ms) => timers.current.push(setTimeout(fn, ms));
@@ -68,15 +68,15 @@ export default function ShareDropModal({ item, onClose, onMade }) {
         setGridOn(true);
         fxRef.current = playDrop({
             canvas: canvasRef.current,
-            to: buttonRef.current,
+            to: dialogRef.current,
             released,
             // the grid ripples where a click lands, so a click sent to the spot where the drop landed starts its ripple
             onHit: ({ x, y }) => {
                 setImpact((spot) => spot ?? { x, y });
                 window.dispatchEvent(new PointerEvent('pointerdown', { clientX: x, clientY: y }));
             },
+            onFall: () => setLeaving(true), // the form fades as the first drop lets go, so the drop never falls across its text
             onLand: () => {
-                setLeaving(true);
                 later(() => { setMade(pending.current); setLeaving(false); setWorking(false); }, 240);
                 later(() => setGridOn(false), 2400);
             },
@@ -87,7 +87,7 @@ export default function ShareDropModal({ item, onClose, onMade }) {
     const create = async () => {
         setWorking(true);
         setError('');
-        const animate = animated && canvasRef.current && buttonRef.current;
+        const animate = animated && canvasRef.current && dialogRef.current;
         let release;
         const released = new Promise((resolve) => { release = resolve; });
         if (animate) startDrops(released);
@@ -231,7 +231,7 @@ export default function ShareDropModal({ item, onClose, onMade }) {
                                     <button type="button" onClick={requestClose} className="flex-1 px-4 py-2.5 text-sm font-semibold rounded-xl border border-white/80 bg-white/70 hover:bg-white text-[#3a5566] hover:text-[#0c1820] transition-all cursor-pointer shadow-xs">
                                         Cancel
                                     </button>
-                                    <button type="button" ref={buttonRef} onClick={create} disabled={working} className="flex-1 px-4 py-2.5 text-sm font-semibold rounded-xl text-white bg-gradient-to-r from-[#0284c7] to-[#0077b6] hover:from-[#0369a1] hover:to-[#005f92] shadow-md disabled:opacity-70 cursor-pointer">
+                                    <button type="button" onClick={create} disabled={working} className="flex-1 px-4 py-2.5 text-sm font-semibold rounded-xl text-white bg-gradient-to-r from-[#0284c7] to-[#0077b6] hover:from-[#0369a1] hover:to-[#005f92] shadow-md disabled:opacity-70 cursor-pointer">
                                         {working ? 'Making drop...' : 'Create drop'}
                                     </button>
                                 </div>

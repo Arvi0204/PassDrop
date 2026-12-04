@@ -6,8 +6,8 @@ import Drop from './Drop';
 import { toLinkKey } from '../lib/drop';
 import { encryptItem, exportVaultKey, newVaultKey } from '../lib/vaultCrypto';
 
-// a browser that can play the release animation, but whose animation fails: the view has been used by then
-vi.mock('../lib/dropFall', () => ({ canRelease: () => true, releaseDrop: () => Promise.reject(new Error('the animation failed')) }));
+// a browser that can play the drop animation, but whose animation fails: the view has been used by then
+vi.mock('../lib/dropFx', () => ({ canPlayDrop: () => true, playDrop: () => { throw new Error('the animation failed'); } }));
 
 const item = { title: 'GitHub', url: 'github.com', username: 'octocat', password: 'S3cret-pw!', notes: '' };
 let linkKey, blob;

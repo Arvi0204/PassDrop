@@ -8,7 +8,7 @@ import RippleGrid from './common/RippleGrid';
 import { TimerDrop, ViewsRow } from './DropRule';
 import { openDrop, peekDrop } from '../lib/dropApi';
 import { keyFromHash } from '../lib/drop';
-import { canRelease, releaseDrop } from '../lib/dropFall';
+import { canPlayDrop, playDrop } from '../lib/dropFx';
 import { countdown, formatLeft } from '../lib/serverClock';
 
 const card = 'w-full max-w-md bg-[#e1eef5]/70 rounded-3xl border border-white/80 shadow-[0_14px_35px_-8px_rgba(22,44,58,0.18)] backdrop-blur-xl p-6 sm:p-10';
@@ -73,7 +73,7 @@ export default function Drop() {
     const host = import.meta.env.VITE_BACKEND;
     const { id } = useParams();
     const linkKey = keyFromHash(useLocation().hash);
-    const animated = canRelease();
+    const animated = canPlayDrop();
 
     const [peek, setPeek] = useState(null); // what the lookup said, once it has: { mode, viewsLeft } or { mode, expiresAt, createdAt, now }
     const [state, setState] = useState({ status: 'ready' }); // ready | opening | open | gone | error
@@ -88,12 +88,12 @@ export default function Drop() {
     // a link without its key can never be opened, so it does not even offer to try
     const status = linkKey ? state.status : 'broken';
 
-    const cardRef = useRef(null), rowRef = useRef(null), dropRef = useRef(null), buttonRef = useRef(null);
+    const canvasRef = useRef(null), fxRef = useRef(null), rowRef = useRef(null), dropRef = useRef(null), buttonRef = useRef(null);
     const clock = useRef(null), statusRef = useRef(status), lastLook = useRef(0), timers = useRef([]);
     const endRef = useRef(null), finishRef = useRef(null);
     statusRef.current = status;
     const later = (fn, ms) => timers.current.push(setTimeout(fn, ms));
-    useEffect(() => () => timers.current.forEach(clearTimeout), []);
+    useEffect(() => () => { fxRef.current?.stop(); timers.current.forEach(clearTimeout); }, []);
 
     // The drop has run out as far as this page can tell: it dries up, then the card says so.
     const finish = (reason) => {
@@ -157,35 +157,25 @@ export default function Drop() {
         return () => clearInterval(tick);
     }, [timerRule]);
 
-    // the drop that is used leaves its row, falls out of the card and the page ripples where it lands; then the card changes
-    const show = async (result) => {
-        if (!animated) { setState({ status: 'open', ...result }); return; }
-        let from = null;
-        if (result.mode === 'views' && rowRef.current) {
-            const full = rowRef.current.querySelectorAll('.is-full'), last = full[full.length - 1];
-            if (last) { const r = last.getBoundingClientRect(); from = { x: r.left + r.width / 2, bottom: r.bottom }; }
-        } else if (result.mode === 'timer' && dropRef.current) {
-            const r = dropRef.current.getBoundingClientRect();
-            from = { x: r.left + r.width / 2, bottom: r.bottom - 6, grow: true };
-        }
-        let spot = null;
-        if (from) {
-            setUsed(true);
-            setGridMounted(true);
-            setGridOn(true);
-            spot = await releaseDrop({ ...from, floorY: cardRef.current.getBoundingClientRect().bottom + 24 });
-            window.dispatchEvent(new PointerEvent('pointerdown', { clientX: spot.x, clientY: spot.y })); // the grid ripples where a click lands
-            later(() => setGridOn(false), 2400);
-        } else {
-            const b = buttonRef.current?.getBoundingClientRect();
-            spot = b ? { x: b.left + b.width / 2, y: b.top } : null;
-        }
-        setLeaving(true);
-        await new Promise((resolve) => later(resolve, from ? 260 : 200));
-        setImpact(spot);
-        setLeaving(false);
-        setState({ status: 'open', ...result });
-    };
+    // the logo's drops (the sender's animation) form above the middle of the page and fall into it, the page ripples where they land;
+    // then the card changes. The canvas is as big as the window, so the middle of it is the middle of the page.
+    const show = (result) => new Promise((resolve) => {
+        if (!animated || !canvasRef.current) { setState({ status: 'open', ...result }); resolve(); return; }
+        setUsed(true);
+        setGridMounted(true);
+        setGridOn(true);
+        fxRef.current = playDrop({
+            canvas: canvasRef.current,
+            to: canvasRef.current,
+            released: Promise.resolve(true), // the view is already used, so the drops need not wait for anything
+            onHit: ({ x, y }) => window.dispatchEvent(new PointerEvent('pointerdown', { clientX: x, clientY: y })), // the grid ripples where a click lands
+            onFall: () => setLeaving(true), // the card fades as the first drop lets go, so the drops never fall across its text
+            onLand: () => {
+                later(() => { setImpact({ x: innerWidth / 2, y: innerHeight / 2 }); setLeaving(false); setState({ status: 'open', ...result }); resolve(); }, 240);
+                later(() => setGridOn(false), 2400);
+            }
+        });
+    });
 
     const reveal = async () => {
         setState({ status: 'opening' });
@@ -296,7 +286,8 @@ export default function Drop() {
                     <RippleGrid color="#0284c7" lightMode cellSize={44} rippleStrength={1.5} glow={0.6} fade={0.35} autoRipple="none" mouseInteraction={false} intro={false} />
                 </motion.div>
             )}
-            <div ref={cardRef} className={`${card} relative z-10`}>
+            <canvas ref={canvasRef} aria-hidden="true" className="fixed inset-0 z-20 w-full h-full pointer-events-none" />
+            <div className={`${card} relative z-10`}>
                 <MorphHeight animated={animated} innerClassName={leaving ? 'opacity-0 blur-[3px] transition-[opacity,filter] duration-200 pointer-events-none' : ''}>
                     {body}
                 </MorphHeight>

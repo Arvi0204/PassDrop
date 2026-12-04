@@ -1,8 +1,8 @@
 // The drop animation of the Drop dialog, drawn on one canvas above it.
-//   1. the logo's two drops condense in the air above the button and hang there until the link exists
+//   1. the logo's two drops condense in the air above the middle of the dialog and hang there until the link exists
 //   2. the first lets go, the second a beat later; each stretches as it speeds up
-//   3. each lands on the button's edge: it flattens, throws up a crown of beads, sends out two rings, the button dips and
-//      flashes, and `onHit` says where, so the page can start a ripple in the grid behind the dialog
+//   3. each lands in the middle of the dialog: it flattens, throws up a crown of beads, sends out two rings, and `onHit` says
+//      where, so the page can start a ripple in the grid behind the dialog
 // If the link cannot be made, the drops just fade away. Reduced motion, or no Path2D (a test browser): nothing is played.
 import { DROP_PATHS, LOGO_COLORS } from './logo';
 import { dropIsInstant } from './dropIn';
@@ -29,11 +29,11 @@ const shapes = () => [
 ];
 
 /**
- * Plays it. `to` is the button the drops land on. `released` is a promise: true when the link exists (the drops let go), false
- * when it could not be made (they fade). `onHit({ x, y })` fires for each landing, `onLand()` at the first, and `onEnd(aborted)`
- * when everything has finished. Returns { stop() }, which cancels it without any callback.
+ * Plays it. `to` is the dialog whose middle the drops land on. `released` is a promise: true when the link exists (the drops let go),
+ * false when it could not be made (they fade). `onHit({ x, y })` fires for each landing, `onFall()` when the first lets go,
+ * `onLand()` at the first landing, and `onEnd(aborted)` when everything has finished. Returns { stop() }, which cancels it without any callback.
  */
-export function playDrop({ canvas, to, released, onHit, onLand, onEnd, lift = 130 }) {
+export function playDrop({ canvas, to, released, onHit, onFall, onLand, onEnd, lift = 130 }) {
     const ctx = canvas.getContext('2d');
     const DPR = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(innerWidth * DPR);
@@ -41,11 +41,11 @@ export function playDrop({ canvas, to, released, onHit, onLand, onEnd, lift = 13
 
     const logo = shapes();
     const b = to.getBoundingClientRect();
-    const k = DROP.size, LX = b.left + b.width / 2, impactY = b.top + 3, LY = Math.max(40, impactY - lift);
+    const k = DROP.size, LX = b.left + b.width / 2, impactY = b.top + b.height / 2, LY = Math.max(40, impactY - lift);
     const t0 = performance.now();
     const drops = logo.map((L, i) => ({ L, i, x: LX + (L.cx - 30) * k, y: LY + (L.base - 30) * k, vy: 0, phase: 'form', delay: i * 70, hitAt: 0 }));
-    const beads = [], rings = [], flares = [], pings = [{ x: LX, y: LY, born: t0 }];
-    let last = t0, hits = 0, raf = 0, stopped = false, okAt = Infinity, abortAt = 0;
+    const beads = [], rings = [], pings = [{ x: LX, y: LY, born: t0 }];
+    let last = t0, hits = 0, fell = 0, raf = 0, stopped = false, okAt = Infinity, abortAt = 0;
 
     released.then((ok) => { if (ok) okAt = performance.now() - t0; else abortAt = performance.now(); });
 
@@ -95,8 +95,6 @@ export function playDrop({ canvas, to, released, onHit, onLand, onEnd, lift = 13
             beads.push({ x: d.x + Math.cos(ang) * 6, y: impactY - 2, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: (1.9 + Math.random() * 1.6) * small, born: now, color: L.bead });
         }
         [0, 150].forEach((delay, j) => rings.push({ x: d.x, born: now + delay, reach: L.reach * (1 - j * 0.3), rgb: L.rgb, w: 1.8 - j * 0.6 })); // two rings: the grid carries the rest
-        flares.push({ x: d.x, born: now, amp: L.strength / 1.5 });
-        to.animate?.([{ transform: 'none' }, { transform: `translateY(${(2.4 * L.strength) / 1.5}px) scale(.99,.972)`, offset: 0.22 }, { transform: 'none' }], { duration: 560, easing: 'cubic-bezier(.22,1,.36,1)' });
         onHit?.({ x: d.x, y: impactY });
         if (hits++ === 0) onLand?.();
     };
@@ -107,18 +105,7 @@ export function playDrop({ canvas, to, released, onHit, onLand, onEnd, lift = 13
         const dt = Math.min(0.034, (now - last) / 1000); last = now;
         const t = now - t0;
         ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, innerWidth, innerHeight);
-        const bb = to.isConnected ? to.getBoundingClientRect() : null;
 
-        for (let i = flares.length - 1; i >= 0; i--) { // a flash inside the button where the drop landed
-            const fl = flares[i], q = (now - fl.born) / 620;
-            if (q >= 1) { flares.splice(i, 1); continue; }
-            if (!bb) continue;
-            const R = 20 + 110 * easeOutCubic(q), g = ctx.createRadialGradient(fl.x, impactY + 4, 0, fl.x, impactY + 4, R);
-            g.addColorStop(0, `rgba(255,255,255,${0.6 * fl.amp * (1 - q)})`); g.addColorStop(1, 'rgba(255,255,255,0)');
-            ctx.save(); ctx.beginPath();
-            if (ctx.roundRect) ctx.roundRect(bb.left, bb.top, bb.width, bb.height, 12); else ctx.rect(bb.left, bb.top, bb.width, bb.height);
-            ctx.clip(); ctx.fillStyle = g; ctx.fillRect(bb.left, bb.top, bb.width, bb.height); ctx.restore();
-        }
         for (let i = pings.length - 1; i >= 0; i--) { // one soft ping where the logo condenses
             const p = pings[i], q = (now - p.born) / 480;
             if (q >= 1) { pings.splice(i, 1); continue; }
@@ -148,7 +135,7 @@ export function playDrop({ canvas, to, released, onHit, onLand, onEnd, lift = 13
                 if (appear >= 1) sy = 1 + 0.025 * Math.sin(t / 160 + d.i);          // hanging, breathing
                 const q = clamp01((t - (release - 110)) / 110);                      // a hair of stretch before it lets go
                 sy += 0.14 * q; sx = 1 - 0.06 * q;
-                if (t >= release) d.phase = 'fall';
+                if (t >= release) { d.phase = 'fall'; if (!fell++) onFall?.(); }
                 if (abortAt) {                                                       // no link: the drop fades away
                     const f = clamp01((now - abortAt) / 240);
                     a *= 1 - f; s *= 1 - 0.15 * f;
@@ -167,7 +154,7 @@ export function playDrop({ canvas, to, released, onHit, onLand, onEnd, lift = 13
             if (d.phase !== 'done') drawDrop(d.L, d.x, d.y, s, sx, sy, a);
         }
 
-        const alive = drops.some((d) => d.phase !== 'done') || beads.length || rings.length || flares.length || pings.length;
+        const alive = drops.some((d) => d.phase !== 'done') || beads.length || rings.length || pings.length;
         if (alive) raf = requestAnimationFrame(frame);
         else { ctx.clearRect(0, 0, innerWidth, innerHeight); onEnd?.(!hits); }
     };
