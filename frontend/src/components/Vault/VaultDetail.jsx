@@ -94,7 +94,7 @@ export default function VaultDetail({
     return (
         <div className="bg-[#e1eef5]/70 rounded-2xl border border-white/80 shadow-[0_14px_35px_-8px_rgba(22,44,58,0.18)] backdrop-blur-xl flex flex-col overflow-hidden">
             {/* Header */}
-            <div className="p-4 sm:p-6 border-b border-white/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 bg-white/20">
+            <div className="p-4 sm:p-6 border-b border-white/60 flex flex-col sm:flex-row md:flex-col lg:flex-row sm:items-center md:items-stretch lg:items-center sm:justify-between gap-3 sm:gap-4 bg-white/20">
                 {/* Top / Left: [back arrow mobile] favicon + title + star */}
                 <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
                     {/* Back arrow — mobile only, embedded inside the card */}
@@ -147,7 +147,7 @@ export default function VaultDetail({
                     </div>
                 </div>
 
-                {/* Actions row — full width on mobile, sits below title on mobile and aligns right on sm+ */}
+                {/* Actions row — below the title on a phone and a tablet's narrow detail pane, beside it from sm (phone) and lg (laptop) up */}
                 <div className="flex items-center gap-2 shrink-0">
                     <Tooltip title="Drop this login" text="Share it with a link that destroys itself after a number of views or a set time.">
                         {(hint) => (

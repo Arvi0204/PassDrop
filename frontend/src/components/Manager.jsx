@@ -296,7 +296,7 @@ export default function Manager() {
                 >
                     <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-4">
                         {/* Search Input: order-2 on mobile (below pills row), order-1 on desktop (left side) */}
-                        <div className={`w-full md:w-96 relative order-2 md:order-1 ${searchOpen ? 'block' : 'hidden md:block'}`}>
+                        <div className={`w-full md:flex-1 md:min-w-0 lg:flex-none lg:w-96 relative order-2 md:order-1 ${searchOpen ? 'block' : 'hidden md:block'}`}>
                             <Search className="w-4 h-4 text-[#5c7788] absolute left-3.5 top-1/2 -translate-y-1/2" />
                             <input
                                 id="vault-search-input"
@@ -320,10 +320,10 @@ export default function Manager() {
                         </div>
 
                         {/* Controls: order-1 on mobile (top row), order-2 on desktop (right side) */}
-                        <div className="order-1 md:order-2 flex items-center justify-between md:justify-end gap-2 w-full md:w-auto">
+                        <div className="order-1 md:order-2 flex items-center justify-between md:justify-end md:shrink-0 gap-2 w-full md:w-auto">
                             {/* Filter Pills - single instance in DOM */}
                             <div className="flex items-center gap-1 p-1 bg-white/40 border border-white/60 rounded-xl overflow-x-auto flex-1 md:flex-initial min-w-0">
-                                {/* On a phone only the selected pill shows its name; the others are icons (the name stays for screen readers) */}
+                                {/* Below a laptop width (phone and tablet) only the selected pill shows its name; the others are icons (the name stays for screen readers) */}
                                 {[
                                     ['all', 'All', List, passwordArray.length],
                                     ['favorites', 'Favorites', Star, favoritesCount],
@@ -338,7 +338,7 @@ export default function Manager() {
                                             type="button"
                                             aria-label={`${name} (${count})`}
                                             onClick={() => setActiveFilter(id)}
-                                            className={`relative flex-1 md:flex-none justify-center px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                                            className={`relative flex-1 lg:flex-none justify-center px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                                                 active
                                                     ? (id === 'favorites' ? 'text-amber-200' : 'text-white')
                                                     : 'text-[#3a5566] hover:text-[#0c1820] hover:bg-white/60'
@@ -354,7 +354,7 @@ export default function Manager() {
                                                 />
                                             )}
                                             <Icon className={`relative w-3.5 h-3.5 shrink-0 ${id === 'favorites' ? 'fill-amber-400 text-amber-400' : ''}`} />
-                                            <motion.span layout="position" data-pill-label className={`relative ${active ? '' : 'hidden md:inline'}`}>{name} ({count})</motion.span>
+                                            <motion.span layout="position" data-pill-label className={`relative ${active ? '' : 'hidden lg:inline'}`}>{name} ({count})</motion.span>
                                         </motion.button>
                                     );
                                 })}
@@ -384,10 +384,10 @@ export default function Manager() {
                                 type="button"
                                 aria-label="Import logins"
                                 onClick={() => setImportOpen(true)}
-                                className="inline-flex items-center gap-1.5 p-2.5 md:px-4 text-xs font-semibold text-[#3a5566] hover:text-[#0c1820] bg-white/40 hover:bg-white/70 border border-white/60 rounded-xl transition-all shrink-0 cursor-pointer"
+                                className="inline-flex items-center gap-1.5 p-2.5 lg:px-4 text-xs font-semibold text-[#3a5566] hover:text-[#0c1820] bg-white/40 hover:bg-white/70 border border-white/60 rounded-xl transition-all shrink-0 cursor-pointer"
                             >
                                 <Upload className="w-4 h-4" />
-                                <span className="hidden md:inline">Import</span>
+                                <span className="hidden lg:inline">Import</span>
                             </button>
 
                             {/* Desktop New Item button */}
