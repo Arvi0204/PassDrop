@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useContext } from 'react';
-import { Eye, EyeOff, User, Mail, Calendar, Clock, KeyRound, AlertTriangle, Trash2, ShieldAlert } from 'lucide-react';
+import { Eye, EyeOff, User, Mail, Calendar, KeyRound, AlertTriangle, Trash2, ShieldAlert } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 import ConfirmationModal from './ConfirmationModal';
@@ -18,6 +18,15 @@ import { downloadCsv, toCsv } from '../lib/export';
 import { clearPendingRecoveryKey, getPendingRecoveryKey, getToken, getUserId, getVaultKey, saveSignIn, setPendingRecoveryKey as holdRecoveryKey, signOut } from '../lib/session';
 
 const plural = (n) => `${n} login${n === 1 ? '' : 's'}`;
+
+function Chip({ icon: Icon, children }) {
+    return (
+        <span className="inline-flex items-center gap-1.5 max-w-full text-xs text-[#0c1820] bg-[#d0e4ee] border border-[#b8d6e5] rounded-full px-2.5 py-1">
+            <Icon className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{children}</span>
+        </span>
+    );
+}
 
 export default function UserDetails() {
     const [user, setUser] = useState({
@@ -259,100 +268,24 @@ export default function UserDetails() {
         <div className="flex-1 bg-transparent py-8 px-4 sm:px-6 lg:px-8">
             <div className="max-w-6xl mx-auto space-y-6">
 
-                {/* Profile Header */}
+                {/* the title, and who you are in one line */}
                 <Reveal index={0}>
                     <div>
-                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-[#d0e4ee] text-[#0e293a] border border-[#b8d6e5] mb-2 shadow-xs">
-                            <KeyRound className="w-3.5 h-3.5 text-[#112838]" />
-                            <span>Vault Security &amp; Profile</span>
-                        </div>
                         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0c1820]">
                             Account &amp; Security
                         </h1>
-                        <p className="text-xs sm:text-sm text-[#3a5566] mt-1">
-                            Manage your vault identity, update master credentials, and oversee security settings
-                        </p>
-                    </div>
-                </Reveal>
-
-                <Reveal index={1}>
-                    <div className="bg-[#e1eef5]/70 rounded-2xl border border-white/80 p-5 shadow-[0_14px_35px_-8px_rgba(22,44,58,0.18)] backdrop-blur-xl">
-                        <div className="flex items-center justify-between pb-3 mb-3.5 border-b border-white/60">
-                            <div className="flex items-center gap-2">
-                                <div className="w-7 h-7 rounded-lg bg-[#d0e4ee] text-[#112838] flex items-center justify-center">
-                                    <User className="w-4 h-4" />
-                                </div>
-                                <h2 className="text-xs font-bold uppercase tracking-wider text-[#0c1820]">
-                                    Personal Information
-                                </h2>
-                            </div>
-                            <span className="text-[11px] font-semibold text-[#0e293a] bg-[#d0e4ee] border border-[#b8d6e5] px-2.5 py-0.5 rounded-full shadow-xs">
-                                Encrypted Client-Side
-                            </span>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                            <div className="p-3.5 rounded-xl bg-[#f5fafc]/85 border border-white/90 hover:border-[#112838]/30 transition-all flex items-start gap-3 shadow-xs">
-                                <div className="w-8 h-8 rounded-lg bg-[#d0e4ee] text-[#112838] flex items-center justify-center shrink-0">
-                                    <User className="w-4 h-4" />
-                                </div>
-                                <div className="min-w-0">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#3a5566] block mb-0.5">
-                                        Username
-                                    </span>
-                                    <p className="text-sm font-semibold text-[#0c1820] truncate">
-                                        {user.username || '—'}
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="p-3.5 rounded-xl bg-[#f5fafc]/85 border border-white/90 hover:border-[#112838]/30 transition-all flex items-start gap-3 shadow-xs">
-                                <div className="w-8 h-8 rounded-lg bg-[#d0e4ee] text-[#112838] flex items-center justify-center shrink-0">
-                                    <Mail className="w-4 h-4" />
-                                </div>
-                                <div className="min-w-0">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#3a5566] block mb-0.5">
-                                        Email Address
-                                    </span>
-                                    <p className="text-sm font-semibold text-[#0c1820] truncate">
-                                        {user.email || '—'}
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="p-3.5 rounded-xl bg-[#f5fafc]/85 border border-white/90 hover:border-[#112838]/30 transition-all flex items-start gap-3 shadow-xs">
-                                <div className="w-8 h-8 rounded-lg bg-[#d0e4ee] text-[#112838] flex items-center justify-center shrink-0">
-                                    <Calendar className="w-4 h-4" />
-                                </div>
-                                <div className="min-w-0">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#3a5566] block mb-0.5">
-                                        Member Since
-                                    </span>
-                                    <p className="text-sm font-semibold text-[#0c1820] truncate">
-                                        {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : '—'}
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="p-3.5 rounded-xl bg-[#f5fafc]/85 border border-white/90 hover:border-[#112838]/30 transition-all flex items-start gap-3 shadow-xs">
-                                <div className="w-8 h-8 rounded-lg bg-[#d0e4ee] text-[#112838] flex items-center justify-center shrink-0">
-                                    <Clock className="w-4 h-4" />
-                                </div>
-                                <div className="min-w-0">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#3a5566] block mb-0.5">
-                                        Last Login
-                                    </span>
-                                    <p className="text-sm font-semibold text-[#0c1820] truncate">
-                                        {user.lastLogin ? new Date(user.lastLogin).toLocaleDateString() : 'Current Session'}
-                                    </p>
-                                </div>
-                            </div>
+                        <div className="mt-2.5 flex flex-wrap gap-2">
+                            <Chip icon={User}>{user.username || '—'}</Chip>
+                            <Chip icon={Mail}>{user.email || '—'}</Chip>
+                            <Chip icon={Calendar}>Member since {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : '—'}</Chip>
                         </div>
                     </div>
                 </Reveal>
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                    <Reveal index={2} className="lg:col-span-7">
-                        <div className="bg-[#e1eef5]/70 rounded-2xl border border-white/80 p-6 shadow-[0_14px_35px_-8px_rgba(22,44,58,0.18)] backdrop-blur-xl">
+
+                {/* the password form, with the recovery key and the export in a column beside it that is as tall as the form */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+                    <Reveal index={1} className="lg:col-span-7">
+                        <section aria-label="Change Master Password" className="h-full bg-[#e1eef5]/70 rounded-2xl border border-white/80 p-6 shadow-[0_14px_35px_-8px_rgba(22,44,58,0.18)] backdrop-blur-xl">
                             <div className="flex items-center gap-2 mb-1">
                                 <div className="w-7 h-7 rounded-lg bg-[#d0e4ee] text-[#112838] flex items-center justify-center">
                                     <KeyRound className="w-4 h-4" />
@@ -468,70 +401,68 @@ export default function UserDetails() {
                                     </AnimatePresence>
                                 </button>
                             </form>
-                        </div>
+                        </section>
                     </Reveal>
-                    <div className="lg:col-span-5 space-y-6">
-                    <Reveal index={3}>
-                        <div className="bg-[#e1eef5]/70 rounded-2xl border border-white/80 p-6 shadow-[0_14px_35px_-8px_rgba(22,44,58,0.18)] backdrop-blur-xl">
-                            <div className="flex items-center gap-2.5 mb-2">
-                                <div className="w-8 h-8 rounded-xl bg-[#d0e4ee] border border-[#b8d6e5] text-[#112838] flex items-center justify-center shadow-xs">
-                                    <ShieldAlert className="w-4 h-4" />
+                    <div className="lg:col-span-5 grid gap-6 lg:grid-rows-2">
+                        <Reveal index={2} className="h-full">
+                            <section aria-label="Recovery key" className="h-full flex flex-col bg-[#e1eef5]/70 rounded-2xl border border-white/80 p-6 shadow-[0_14px_35px_-8px_rgba(22,44,58,0.18)] backdrop-blur-xl">
+                                <div className="flex items-center gap-2.5 mb-2">
+                                    <div className="w-8 h-8 rounded-xl bg-[#d0e4ee] border border-[#b8d6e5] text-[#112838] flex items-center justify-center shadow-xs">
+                                        <ShieldAlert className="w-4 h-4" />
+                                    </div>
+                                    <h2 className="text-base font-bold text-[#0c1820]">Recovery key</h2>
                                 </div>
-                                <h2 className="text-base font-bold text-[#0c1820]">Recovery key</h2>
-                            </div>
-                            <p className="text-xs text-[#3a5566] mb-4 leading-relaxed">
-                                If you forget your master password, your recovery key is the only way back into your vault. It is shown once, so if you did not save it you can make a new one at any time. The old key then stops working.
-                            </p>
-                            <button
-                                type="button"
-                                onClick={() => openConfirmModal('recovery')}
-                                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold text-[#112838] bg-white/80 hover:bg-white border border-white/90 rounded-xl shadow-xs transition-all cursor-pointer"
-                            >
-                                <KeyRound className="w-3.5 h-3.5" />
-                                <span>Make a new recovery key</span>
-                            </button>
-                        </div>
-                    </Reveal>
-                    <Reveal index={4}>
-                        <ExportSection onExport={() => openConfirmModal('export')} />
-                    </Reveal>
-                    <Reveal index={5}>
-                        <div className="bg-[#e1eef5]/70 rounded-2xl border border-rose-300/80 p-6 shadow-[0_14px_35px_-8px_rgba(22,44,58,0.18)] backdrop-blur-xl">
-                            <div className="flex items-center gap-2.5 mb-2 text-rose-600">
-                                <div className="w-8 h-8 rounded-xl bg-rose-100 border border-rose-200/80 flex items-center justify-center shadow-xs">
-                                    <AlertTriangle className="w-4 h-4" />
-                                </div>
-                                <h2 className="text-base font-bold text-rose-700">
-                                    Danger Zone
-                                </h2>
-                            </div>
-                            <p className="text-xs text-[#3a5566] mb-6 leading-relaxed">
-                                Irreversible actions. Deleting passwords or your entire account cannot be undone. Please proceed with caution.
-                            </p>
-
-                            <div className="space-y-3">
+                                <p className="text-xs text-[#3a5566] mb-4 leading-relaxed">
+                                    If you forget your master password, this key is the only way back into your vault. A new key replaces the old one, which then stops working.
+                                </p>
                                 <button
                                     type="button"
-                                    onClick={() => openConfirmModal('passwords')}
-                                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold text-rose-600 bg-white/80 hover:bg-rose-50 border border-rose-200/80 rounded-xl shadow-xs transition-all cursor-pointer"
+                                    onClick={() => openConfirmModal('recovery')}
+                                    className="mt-auto w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold text-[#112838] bg-white/80 hover:bg-white border border-white/90 rounded-xl shadow-xs transition-all cursor-pointer"
                                 >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                    <span>Delete All Passwords</span>
+                                    <KeyRound className="w-3.5 h-3.5" />
+                                    <span>Make a new recovery key</span>
                                 </button>
-
-                                <button
-                                    type="button"
-                                    onClick={() => openConfirmModal('account')}
-                                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold text-white bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 rounded-xl shadow-md shadow-rose-600/20 active:scale-[0.99] transition-all cursor-pointer"
-                                >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                    <span>Delete PassDrop Account</span>
-                                </button>
-                            </div>
-                        </div>
-                    </Reveal>
+                            </section>
+                        </Reveal>
+                        <Reveal index={3} className="h-full">
+                            <ExportSection onExport={() => openConfirmModal('export')} />
+                        </Reveal>
                     </div>
                 </div>
+
+                {/* one bar for the actions that cannot be undone */}
+                <Reveal index={4}>
+                    <section aria-label="Danger Zone" className="bg-[#e1eef5]/70 rounded-2xl border border-rose-300/80 px-6 py-4 shadow-[0_14px_35px_-8px_rgba(22,44,58,0.18)] backdrop-blur-xl flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 shrink-0 rounded-xl bg-rose-100 border border-rose-200/80 text-rose-600 flex items-center justify-center shadow-xs">
+                                <AlertTriangle className="w-4 h-4" />
+                            </div>
+                            <div>
+                                <h2 className="text-base font-bold text-rose-700">Danger Zone</h2>
+                                <p className="text-xs text-[#3a5566]">These cannot be undone. Each asks for your master password.</p>
+                            </div>
+                        </div>
+                        <div className="flex flex-col gap-2.5 sm:flex-row">
+                            <button
+                                type="button"
+                                onClick={() => openConfirmModal('passwords')}
+                                className="inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold text-rose-600 bg-white/80 hover:bg-rose-50 border border-rose-200/80 rounded-xl shadow-xs transition-all cursor-pointer"
+                            >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Delete All Passwords</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => openConfirmModal('account')}
+                                className="inline-flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold text-white bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 rounded-xl shadow-md shadow-rose-600/20 active:scale-[0.99] transition-all cursor-pointer"
+                            >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Delete PassDrop Account</span>
+                            </button>
+                        </div>
+                    </section>
+                </Reveal>
             </div>
 
             {/* Confirmation Modal */}

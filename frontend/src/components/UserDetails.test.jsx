@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -368,5 +368,42 @@ describe('exporting from the Account page', () => {
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith('None of your logins could be decrypted, so nothing was downloaded.'));
         expect(downloads).toHaveLength(0);
         await dialogGone();
+    });
+});
+
+// the page is: who you are in one line; the password form with the recovery key and export beside it; then one danger bar
+describe('the Account page layout', () => {
+    const region = (name) => screen.getByRole('region', { name });
+    // the smallest element that holds both: the column or row they share
+    const sharedParent = (a, b) => {
+        let node = a;
+        while (!node.contains(b)) node = node.parentElement;
+        return node;
+    };
+    const before = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+    it('shows who you are in one line, with no personal-information card', async () => {
+        show();
+        expect(await screen.findByText('tester')).toBeTruthy();
+        expect(screen.getByText('t@example.com')).toBeTruthy();
+        expect(screen.getByText(/Member since/)).toBeTruthy();
+        expect(screen.queryByText(/Last Login/i)).toBeNull();
+        expect(screen.queryByText(/Personal Information/i)).toBeNull();
+    });
+
+    it('puts the recovery key and export cards together, in a column beside the password form', () => {
+        show();
+        const form = region('Change Master Password');
+        const column = sharedParent(region('Recovery key'), region('Export logins'));
+        expect(column.contains(form)).toBe(false);
+        expect(before(form, column)).toBe(true);
+    });
+
+    it('has one Danger Zone that holds both delete buttons and comes after everything else', () => {
+        show();
+        const danger = region('Danger Zone');
+        expect(within(danger).getByRole('button', { name: /Delete All Passwords/ })).toBeTruthy();
+        expect(within(danger).getByRole('button', { name: /Delete PassDrop Account/ })).toBeTruthy();
+        for (const name of ['Change Master Password', 'Recovery key', 'Export logins']) expect(before(region(name), danger)).toBe(true);
     });
 });
