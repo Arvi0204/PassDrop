@@ -5,7 +5,6 @@ import firefox from './fixtures/firefox.csv?raw';
 import safari from './fixtures/safari.csv?raw';
 import bitwardenCsv from './fixtures/bitwarden.csv?raw';
 import bitwardenJson from './fixtures/bitwarden.json?raw';
-import lastpass from './fixtures/lastpass.csv?raw';
 import dashlane from './fixtures/dashlane.csv?raw';
 import proton from './fixtures/protonpass.csv?raw';
 import onepassword from './fixtures/onepassword.csv?raw';
@@ -17,7 +16,7 @@ describe('parseExport reads a file as the provider the user chose', () => {
     it.each([
         ['chrome', chrome, 'chrome.csv', 4], ['firefox', firefox, 'firefox.csv', 3], ['safari', safari, 'safari.csv', 4],
         ['bitwarden', bitwardenCsv, 'bitwarden.csv', 4], ['bitwarden', bitwardenJson, 'bitwarden.json', 4],
-        ['lastpass', lastpass, 'lastpass.csv', 4], ['dashlane', dashlane, 'credentials.csv', 4],
+        ['dashlane', dashlane, 'credentials.csv', 4],
         ['protonpass', proton, 'protonpass.csv', 4], ['onepassword', onepassword, '1password.csv', 4], ['other', generic, 'mine.csv', 4]
     ])('%s: %s', (id, text, name, count) => {
         const result = parseExport(text, id, name);

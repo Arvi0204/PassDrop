@@ -57,12 +57,6 @@ export const PROFILES = [
         map: { url: ['url'], username: ['username'], password: ['password'] } // no title: the site name stands in
     },
     {
-        id: 'lastpass', label: 'LastPass',
-        howTo: 'In the LastPass browser extension open the Account tab, then Fix a problem yourself, then Export vault items, then Export data for use anywhere.',
-        map: { title: ['name'], url: ['url'], username: ['username'], password: ['password'], notes: ['extra'], isFavorite: ['fav'] },
-        keep: (row) => row.url !== 'http://sn' // LastPass writes its secure notes with this placeholder address
-    },
-    {
         id: 'protonpass', label: 'Proton Pass',
         howTo: 'In Proton Pass open Settings, then Export, choose CSV and confirm with your password.',
         map: { title: ['name'], url: ['url'], username: ['username', 'email'], password: ['password'], notes: ['note'] },
@@ -74,7 +68,7 @@ export const PROFILES = [
         map: { title: ['title'], url: ['url'], username: ['username'], password: ['password'], notes: ['notes'] }
     },
     {
-        // any other export with recognisable column names (KeePass, a spreadsheet of your own)
+        // any other export with recognisable column names (a spreadsheet of your own)
         id: 'other', label: 'Another CSV file',
         howTo: 'Use a CSV file with a header row and columns named like title, url (or website), username and password.',
         map: {

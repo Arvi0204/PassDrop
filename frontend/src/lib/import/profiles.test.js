@@ -7,7 +7,6 @@ import firefox from './fixtures/firefox.csv?raw';
 import safari from './fixtures/safari.csv?raw';
 import bitwardenCsv from './fixtures/bitwarden.csv?raw';
 import bitwardenJson from './fixtures/bitwarden.json?raw';
-import lastpass from './fixtures/lastpass.csv?raw';
 import dashlane from './fixtures/dashlane.csv?raw';
 import proton from './fixtures/protonpass.csv?raw';
 import onepassword from './fixtures/onepassword.csv?raw';
@@ -43,13 +42,19 @@ describe('the provider list the dialog shows', () => {
     });
 });
 
+// the managers and browsers PassDrop is tested against: adding one means testing it first
+describe('the supported providers', () => {
+    it('are 1Password, Bitwarden, the browsers, Dashlane, Proton Pass and a plain CSV file', () => {
+        expect(PROFILES.map((p) => p.id)).toEqual(['onepassword', 'bitwarden', 'chrome', 'dashlane', 'firefox', 'protonpass', 'safari', 'other']);
+    });
+});
+
 describe('each provider reads its own export exactly', () => {
     // [provider id, file, expected logins, rows skipped as not-a-login]
     it.each([
         ['chrome', chrome, ALL, 0],
         ['safari', safari, ALL, 0],
         ['bitwarden', bitwardenCsv, ALL, 1],
-        ['lastpass', lastpass, ALL, 1],
         ['dashlane', dashlane, ALL, 0],
         ['protonpass', proton, ALL, 1],
         ['onepassword', onepassword, ALL, 1],
@@ -78,12 +83,6 @@ describe('each provider reads its own export exactly', () => {
     it('Proton Pass uses the email when there is no username', () => {
         const { logins } = run(profile('protonpass'), tableOf(proton).rows);
         expect(logins.map((l) => l.username)).toEqual(['octo', 'me@example.com', 'bob', '']);
-    });
-
-    it('LastPass reads the extra column as notes and fav as the favorite flag', () => {
-        const { logins } = run(profile('lastpass'), tableOf(lastpass).rows);
-        expect(logins[1].notes).toBe('line one\nline two');
-        expect(logins.map((l) => l.isFavorite)).toEqual([true, false, false, false]);
     });
 });
 

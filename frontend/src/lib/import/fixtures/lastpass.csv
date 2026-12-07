@@ -1,7 +1,0 @@
-url,username,password,totp,extra,name,grouping,fav
-https://github.com/login,octo,"p,a""ss",,,GitHub,,1
-https://mail.example.com,me@example.com, spaced pw ,,"line one
-line two",Mail,Work,0
-,bob,pw3,,,NoUrl,,0
-https://nouser.example,,pw4,,,NoUser,,0
-http://sn,,,,NoteType:Generic,My note,,0
