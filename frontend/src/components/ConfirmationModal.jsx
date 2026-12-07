@@ -13,10 +13,12 @@ export default function ConfirmationModal({
     children,
     confirmText = 'Confirm'
 }) {
-    useEscapeKey(isOpen, onClose);
     const dialogRef = useRef(null);
     const titleId = useId();
     const [busy, setBusy] = useState(false);
+    // a confirm that has started cannot be called back (an export would still download, a delete would still run), so closing waits for it
+    const close = () => { if (!busy) onClose(); };
+    useEscapeKey(isOpen, close);
     const confirm = async () => { // one run at a time: a second click or Enter while an async confirm runs does nothing
         if (busy) return;
         setBusy(true);
@@ -48,7 +50,7 @@ export default function ConfirmationModal({
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        onClick={onClose}
+                        onClick={close}
                         className="fixed inset-0 bg-[#0c1820]/50 backdrop-blur-sm"
                     />
 
@@ -72,8 +74,9 @@ export default function ConfirmationModal({
                         {/* Close button */}
                         <button
                             type="button"
-                            onClick={onClose}
-                            className="absolute top-4 right-4 p-1.5 rounded-lg text-[#5c7788] hover:text-[#0c1820] hover:bg-white/60 transition-colors cursor-pointer"
+                            disabled={busy}
+                            onClick={close}
+                            className="absolute top-4 right-4 disabled:opacity-60 disabled:cursor-not-allowed p-1.5 rounded-lg text-[#5c7788] hover:text-[#0c1820] hover:bg-white/60 transition-colors cursor-pointer"
                         >
                             <X className="w-4 h-4" />
                             <span className="sr-only">Close</span>
@@ -113,8 +116,9 @@ export default function ConfirmationModal({
                                 <button
                                     type="button"
                                     data-autofocus
-                                    onClick={onClose}
-                                    className="flex-1 px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-xl border border-white/80 bg-white/70 hover:bg-white text-[#3a5566] hover:text-[#0c1820] transition-all cursor-pointer shadow-xs"
+                                    disabled={busy}
+                                    onClick={close}
+                                    className="flex-1 disabled:opacity-60 disabled:cursor-not-allowed px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-xl border border-white/80 bg-white/70 hover:bg-white text-[#3a5566] hover:text-[#0c1820] transition-all cursor-pointer shadow-xs"
                                 >
                                     Cancel
                                 </button>

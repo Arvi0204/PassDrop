@@ -25,6 +25,22 @@ describe('ConfirmationModal confirming', () => {
         expect(go.disabled).toBe(false);
     });
 
+    it('cannot be closed while a confirm runs, so nothing it started happens behind a closed dialog', async () => {
+        const user = userEvent.setup();
+        let finish;
+        const onClose = vi.fn();
+        render(<ConfirmationModal isOpen onClose={onClose} onConfirm={() => new Promise((resolve) => { finish = resolve; })} message="Export?" confirmText="Go" />);
+        await user.click(screen.getByRole('button', { name: 'Go' }));
+        expect(screen.getByRole('button', { name: 'Cancel' }).disabled).toBe(true);
+        expect(screen.getByRole('button', { name: 'Close' }).disabled).toBe(true);
+        await user.click(screen.getByRole('dialog').previousElementSibling); // the backdrop
+        await user.keyboard('{Escape}');
+        expect(onClose).not.toHaveBeenCalled();
+        await act(async () => finish());
+        await user.keyboard('{Escape}');
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
     it('enables Confirm again when the confirm rejects', async () => {
         const user = userEvent.setup();
         const onConfirm = vi.fn().mockRejectedValue(new Error('no'));
