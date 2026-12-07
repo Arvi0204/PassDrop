@@ -296,3 +296,47 @@ describe('importLogins', () => {
         expect(seen).toEqual([[100, 250], [200, 250], [250, 250]]);
     });
 });
+
+describe('exportLogins', () => {
+    const run = async () => {
+        let result;
+        await act(async () => { result = await ctx.exportLogins(vaultKey); });
+        return result;
+    };
+    const two = async () => [
+        { _id: 'a', blob: await blobOf(github) },
+        { _id: 'b', blob: await blobOf({ ...github, title: 'Mail', password: 'pw-2' }) }
+    ];
+
+    it('returns every login decrypted with the key it is given, and leaves the shown list alone', async () => {
+        server.records = await two();
+        mount();
+        const result = await run();
+        expect(result.success).toBe(true);
+        expect(result.items.map((i) => [i.title, i.password])).toEqual([['GitHub', 'pw-1'], ['Mail', 'pw-2']]);
+        expect(ctx.passwordArray).toEqual([]);
+    });
+
+    it('works with the vault locked, and leaves it locked', async () => {
+        server.records = await two();
+        lock();
+        mount();
+        const result = await run();
+        expect(result.items).toHaveLength(2);
+        expect(screen.getByText('LOCKED')).toBeTruthy();
+    });
+
+    it('a record that cannot be opened comes back as unreadable, and the rest still come', async () => {
+        server.records = [{ _id: 'a', blob: await blobOf(github) }, { _id: 'bad', blob: 'garbage' }];
+        mount();
+        const result = await run();
+        expect(result.items[0].title).toBe('GitHub');
+        expect(result.items[1]).toEqual({ _id: 'bad', unreadable: true });
+    });
+
+    it('a failed fetch is an error with no items', async () => {
+        mount();
+        fetch.mockImplementationOnce(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+        expect(await run()).toEqual({ success: false, error: 'We could not load your logins. Try again.' });
+    });
+});

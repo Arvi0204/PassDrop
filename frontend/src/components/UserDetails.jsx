@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useContext } from 'react';
 import { Eye, EyeOff, User, Mail, Calendar, Clock, KeyRound, AlertTriangle, Trash2, ShieldAlert } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
@@ -12,7 +12,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { MIN_PASSWORD_LENGTH, TOO_SHORT_MESSAGE } from '../lib/passwordStrength';
 import { changePassword, reauthKey, regenerateRecoveryKey, unlock } from '../lib/accountApi';
 import RecoveryKey from './RecoveryKey';
+import ExportSection from './ExportSection';
+import passwordContext from '../context/passwordContext';
+import { downloadCsv, toCsv } from '../lib/export';
 import { clearPendingRecoveryKey, getPendingRecoveryKey, getToken, getUserId, getVaultKey, saveSignIn, setPendingRecoveryKey as holdRecoveryKey, signOut } from '../lib/session';
+
+const plural = (n) => `${n} login${n === 1 ? '' : 's'}`;
 
 export default function UserDetails() {
     const [user, setUser] = useState({
@@ -22,6 +27,7 @@ export default function UserDetails() {
         lastLogin: ""
     });
     const host = import.meta.env.VITE_BACKEND;
+    const { exportLogins } = useContext(passwordContext);
     const [updatedPassword, setUpdatedPassword] = useState({ currentPassword: "", newPassword: "", confirmNewPassword: "" });
     const [showPassword, setShowPassword] = useState(false);
     const [passwordError, setPasswordError] = useState('');
@@ -135,6 +141,14 @@ export default function UserDetails() {
                 message: "Making a new recovery key replaces the current one, which will stop working. You will see the new key once. Enter your master password to continue.",
                 action: (password) => handleNewRecoveryKey(password)
             });
+        } else if (actionType === 'export') {
+            setModalState({
+                isOpen: true,
+                title: 'Export logins',
+                confirmText: 'Download CSV',
+                message: "This saves every login in your vault as a CSV file. The file holds all your passwords in plain text, so keep it somewhere safe and erase it when you are finished. Enter your master password to continue.",
+                action: (password) => handleExport(password)
+            });
         } else if (actionType === 'passwords') {
             setModalState({
                 isOpen: true,
@@ -160,6 +174,36 @@ export default function UserDetails() {
             } else {
                 toast.error(result.error);
             }
+        } catch {
+            toast.error("An error occurred. Check backend connection.");
+        }
+    };
+
+    // The master password proves it is you, and opens the vault key for this one step (so it works in a locked tab too).
+    // A login that cannot be decrypted is left out and counted; a list that did not load, or one with nothing readable in it,
+    // downloads no file at all (an empty file would look like a finished export).
+    const handleExport = async (password) => {
+        try {
+            const opened = await unlock(host, token, password);
+            if (!opened.ok) {
+                toast.error(opened.error);
+                return;
+            }
+            const result = await exportLogins(opened.vaultKey);
+            if (!result.success) {
+                toast.error(result.error);
+                return;
+            }
+            const readable = result.items.filter((item) => !item.unreadable);
+            const left = result.items.length - readable.length;
+            closeModal();
+            if (!readable.length) {
+                if (left) toast.error('None of your logins could be decrypted, so nothing was downloaded.');
+                else toast('You have no logins to export.');
+                return;
+            }
+            downloadCsv(toCsv(readable), 'passdrop-logins.csv');
+            toast.success(`Downloaded ${plural(readable.length)}${left ? `. ${left} could not be decrypted and ${left === 1 ? 'was' : 'were'} left out.` : ''}`);
         } catch {
             toast.error("An error occurred. Check backend connection.");
         }
@@ -449,6 +493,9 @@ export default function UserDetails() {
                         </div>
                     </Reveal>
                     <Reveal index={4}>
+                        <ExportSection onExport={() => openConfirmModal('export')} />
+                    </Reveal>
+                    <Reveal index={5}>
                         <div className="bg-[#e1eef5]/70 rounded-2xl border border-rose-300/80 p-6 shadow-[0_14px_35px_-8px_rgba(22,44,58,0.18)] backdrop-blur-xl">
                             <div className="flex items-center gap-2.5 mb-2 text-rose-600">
                                 <div className="w-8 h-8 rounded-xl bg-rose-100 border border-rose-200/80 flex items-center justify-center shadow-xs">

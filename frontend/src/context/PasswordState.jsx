@@ -39,6 +39,18 @@ const PasswordState = (props) => {
 
     const headers = () => ({ 'Content-Type': 'application/json', 'auth-token': getToken() });
 
+    // Every login from the server, decrypted with the given key
+    const fetchItems = async (vaultKey, userId) => {
+        const response = await authFetch(`${host}/api/passwords`, { method: 'GET', headers: headers() });
+
+        if (!response.ok) {
+            throw new Error('Failed to fetch passwords');
+        }
+
+        const json = await response.json();
+        return Array.isArray(json) ? Promise.all(json.map((record) => openItem(vaultKey, userId, record))) : [];
+    };
+
     // Fetch all credentials from backend and decrypt them. Resolves true only when the list was loaded and shown.
     const getPasswords = async () => {
         const vaultKey = await getVaultKey();
@@ -47,14 +59,7 @@ const PasswordState = (props) => {
 
         setIsLoading(true);
         try {
-            const response = await authFetch(`${host}/api/passwords`, { method: 'GET', headers: headers() });
-
-            if (!response.ok) {
-                throw new Error('Failed to fetch passwords');
-            }
-
-            const json = await response.json();
-            const items = Array.isArray(json) ? await Promise.all(json.map((record) => openItem(vaultKey, userId, record))) : [];
+            const items = await fetchItems(vaultKey, userId);
             if (!hasVaultKey() || getUserId() !== userId) return false; // locked or signed out while it loaded: do not bring the logins back
             setPasswordArray(items);
             return true;
@@ -152,6 +157,17 @@ const PasswordState = (props) => {
             }
         }
         return { success: true, saved, tooLarge };
+    };
+
+    // Export: every login, decrypted with a key the caller already holds (the master password just opened it, so this works in
+    // a locked tab too). Nothing is kept in state, and a list that did not load is an error, never an empty file.
+    const exportLogins = async (vaultKey) => {
+        try {
+            return { success: true, items: await fetchItems(vaultKey, getUserId()) };
+        } catch (error) {
+            console.error('Export error:', error.message);
+            return { success: false, error: 'We could not load your logins. Try again.' };
+        }
     };
 
     // Edit an existing credential
@@ -256,6 +272,7 @@ const PasswordState = (props) => {
             getPasswords,
             addPass,
             importLogins,
+            exportLogins,
             editPass,
             deletePass,
             deleteAllPasswords

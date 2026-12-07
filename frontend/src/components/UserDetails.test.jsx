@@ -1,11 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import UserDetails from './UserDetails';
+import PasswordState from '../context/PasswordState';
 import { getPendingRecoveryKey, saveSignIn, saveVaultKey, setPendingRecoveryKey } from '../lib/session';
-import { deriveKeys, exportVaultKey, newVaultKey, unwrapVaultKey, wrapVaultKey } from '../lib/vaultCrypto';
+import { deriveKeys, encryptItem, exportVaultKey, newVaultKey, unwrapVaultKey, wrapVaultKey } from '../lib/vaultCrypto';
+import { parseCsv } from '../lib/import/csv.js';
 
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
@@ -22,12 +24,16 @@ beforeEach(async () => {
     const { wrapKey } = await deriveKeys(MASTER, KDF);
     const wrappedVaultKey = await wrapVaultKey(vaultKey, wrapKey);
     vi.stubEnv('VITE_BACKEND', 'http://api.test');
-    answers = { DELETE: { success: true, message: 'deleted' }, POST: { success: true, authToken: 'tok-new' } };
-    vi.stubGlobal('fetch', vi.fn(async (url, options = {}) => ({
-        status: 200,
-        ok: true,
-        json: async () => answers[options.method] ?? { username: 'tester', email: 't@example.com', createdAt: '2026-01-01', lastLogin: '2026-02-02', kdf: KDF, wrappedVaultKey }
-    })));
+    answers = { DELETE: { success: true, message: 'deleted' }, POST: { success: true, authToken: 'tok-new' }, LIST: [], listFails: false };
+    vi.stubGlobal('fetch', vi.fn(async (url, options = {}) => {
+        const list = url.endsWith('/api/passwords') && options.method === 'GET';
+        return {
+            status: list && answers.listFails ? 500 : 200,
+            ok: !(list && answers.listFails),
+            json: async () => (list ? answers.LIST : answers[options.method])
+                ?? { username: 'tester', email: 't@example.com', createdAt: '2026-01-01', lastLogin: '2026-02-02', kdf: KDF, wrappedVaultKey }
+        };
+    }));
 });
 
 const calls = (method) => fetch.mock.calls.filter(([, options]) => options?.method === method);
@@ -37,7 +43,7 @@ const passwordBox = () => screen.getByPlaceholderText(/Enter your master passwor
 const authKeyFor = async (password) => (await deriveKeys(password, KDF)).authKey;
 
 function show() {
-    render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><UserDetails /></MemoryRouter>);
+    render(<PasswordState><MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><UserDetails /></MemoryRouter></PasswordState>);
 }
 async function openDialog(user, buttonName) {
     show();
@@ -237,5 +243,130 @@ describe('changing the master password from the Account page', () => {
         await change(user, 'not-it', 'a-new-master-pw');
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Current master password is incorrect'));
         expect(localStorage.getItem('passdrop.token')).toBe('tok-123');
+    });
+});
+
+describe('exporting from the Account page', () => {
+    const HEADER = 'folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp'.split(',');
+    const items = [
+        { title: 'GitHub', url: 'https://github.com', username: 'octo', password: 'p4ss,word', notes: '', isFavorite: true },
+        { title: 'Bank', url: 'https://bank.example', username: 'me', password: '=secret', notes: 'two\nlines', isFavorite: false }
+    ];
+    let saved, downloads;
+    beforeEach(async () => {
+        answers.LIST = await Promise.all(items.map(async (item, i) => ({ _id: `id-${i}`, blob: await encryptItem(vaultKey, item, 'user-1') })));
+        saved = [];
+        downloads = [];
+        URL.createObjectURL = vi.fn((blob) => { saved.push(blob); return 'blob:test'; });
+        URL.revokeObjectURL = vi.fn();
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function click() { downloads.push(this.download); });
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+        delete URL.createObjectURL;
+        delete URL.revokeObjectURL;
+    });
+
+    const exportWith = async (user, password) => {
+        await user.type(await openDialog(user, 'Export logins'), password);
+        await user.click(screen.getByRole('button', { name: 'Download CSV' }));
+    };
+    const csvRows = () => new Promise((resolve) => { // jsdom's Blob is not Node's, so Response cannot read it
+        const reader = new FileReader();
+        reader.onload = () => resolve(parseCsv(reader.result));
+        reader.readAsText(saved[0]);
+    });
+    const listCalls = () => fetch.mock.calls.filter(([url, options]) => url.endsWith('/api/passwords') && options.method === 'GET');
+    const dialogGone = () => waitFor(() => expect(screen.queryByPlaceholderText(/Enter your master password/)).toBeNull());
+
+    it("asks for the master password, then downloads every login as passdrop-logins.csv in Bitwarden's columns", async () => {
+        const user = userEvent.setup();
+        await exportWith(user, MASTER);
+
+        await waitFor(() => expect(downloads).toEqual(['passdrop-logins.csv']));
+        expect(await csvRows()).toEqual([
+            HEADER,
+            ['', '1', 'login', 'GitHub', '', '', '0', 'https://github.com', 'octo', 'p4ss,word', ''],
+            ['', '', 'login', 'Bank', 'two\nlines', '', '0', 'https://bank.example', 'me', '=secret', '']
+        ]);
+        expect(toast.success).toHaveBeenCalledWith('Downloaded 2 logins');
+        await dialogGone();
+    });
+
+    it('the dialog warns about plain text and is not worded like a deletion', async () => {
+        const user = userEvent.setup();
+        await openDialog(user, 'Export logins');
+        expect(screen.getByRole('dialog', { name: 'Export logins' })).toBeTruthy();
+        const message = screen.getByText(/plain text/).textContent;
+        expect(message).not.toMatch(/delete|remove|clear|log out/i); // ConfirmationModal would style it as a deletion
+        expect(screen.getByRole('button', { name: 'Download CSV' })).toBeTruthy();
+    });
+
+    it('says so when the master password is wrong, and fetches and downloads nothing', async () => {
+        const user = userEvent.setup();
+        await exportWith(user, 'not-the-password');
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('That is not your master password.'));
+        expect(listCalls()).toHaveLength(0);
+        expect(saved).toHaveLength(0);
+        expect(downloads).toHaveLength(0);
+    });
+
+    it('in a locked tab the typed password opens the vault for the export, and the tab stays locked', async () => {
+        sessionStorage.removeItem('passdrop.vaultKey');
+        const user = userEvent.setup();
+        await exportWith(user, MASTER);
+
+        await waitFor(() => expect(downloads).toHaveLength(1));
+        expect(await csvRows()).toHaveLength(3);
+        expect(sessionStorage.getItem('passdrop.vaultKey')).toBeNull();
+    });
+
+    it('leaves out a login that cannot be decrypted, and says how many', async () => {
+        answers.LIST = [...answers.LIST, { _id: 'bad', blob: 'not-a-blob' }];
+        const user = userEvent.setup();
+        await exportWith(user, MASTER);
+
+        await waitFor(() => expect(downloads).toHaveLength(1));
+        expect(await csvRows()).toHaveLength(3);
+        expect(toast.success).toHaveBeenCalledWith('Downloaded 2 logins. 1 could not be decrypted and was left out.');
+    });
+
+    it('says "were" when more than one login was left out', async () => {
+        answers.LIST = [answers.LIST[0], { _id: 'bad-1', blob: 'x' }, { _id: 'bad-2', blob: 'y' }];
+        const user = userEvent.setup();
+        await exportWith(user, MASTER);
+
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Downloaded 1 login. 2 could not be decrypted and were left out.'));
+    });
+
+    it('downloads no file when the list does not load', async () => {
+        answers.listFails = true;
+        const user = userEvent.setup();
+        await exportWith(user, MASTER);
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('We could not load your logins. Try again.'));
+        expect(saved).toHaveLength(0);
+        expect(downloads).toHaveLength(0);
+    });
+
+    it('an empty vault downloads no file and says so', async () => {
+        answers.LIST = [];
+        const user = userEvent.setup();
+        await exportWith(user, MASTER);
+
+        await waitFor(() => expect(toast).toHaveBeenCalledWith('You have no logins to export.'));
+        expect(downloads).toHaveLength(0);
+        await dialogGone();
+    });
+
+    it('when no login can be decrypted it downloads no file and says so', async () => {
+        answers.LIST = [{ _id: 'bad', blob: 'not-a-blob' }];
+        const user = userEvent.setup();
+        await exportWith(user, MASTER);
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('None of your logins could be decrypted, so nothing was downloaded.'));
+        expect(downloads).toHaveLength(0);
+        await dialogGone();
     });
 });
